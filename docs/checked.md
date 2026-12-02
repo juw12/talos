@@ -58,6 +58,10 @@ date and its numbers. The number of tests grew with the program: 80 on 21 Nov 20
 - 2 Dec 2026, `talos.exe` 0.2.4 on the same PC, empty data folder, the same OpenCode config: the demo
   ends with *Proof: checked* (3.2 s; 8.0 s with the Store shortcut on PATH), its two checks run as
   `talos.exe --python area.py`, and the other steps are as before. The same limits apply.
+- 2 Dec 2026, `talos.exe` 0.2.5 on the same PC, same conditions: the demo ends with
+  *Proof: checked (1 file(s) changed; `talos_025 --python area.py` exit 0)* (4.2 s; 11.3 s with the
+  Store shortcut on PATH; the file was saved as `talos_025.exe` for the run), so the line names what
+  ran. The other steps are as before, and the same limits apply.
 
 ## What is not checked, and limits
 
