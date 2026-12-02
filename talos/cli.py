@@ -317,7 +317,9 @@ def command_run(args, config, store):
     events = getattr(args, "events", False)
     if events:
         args.json = True                         # nothing but JSON on the output
-    printer = repl.Printer(quiet=args.json, out=open(os.devnull, "w") if args.json else None)
+    # utf-8: in the code page of Windows the null device refuses a sign such as ≤ and that ends the run
+    printer = repl.Printer(quiet=args.json,
+                           out=open(os.devnull, "w", encoding="utf-8", errors="replace") if args.json else None)
     if events:
         printer = event_lines
     interactive = sys.stdin.isatty() and not args.json and not args.yes

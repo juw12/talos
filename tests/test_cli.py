@@ -177,6 +177,15 @@ class CliTest(CliCase):
         self.assertEqual(code, 1)
         self.assertEqual(json.loads(output)["stopped"], "model error")
 
+    def test_run_json_with_text_outside_the_code_page(self):
+        """--json sends the model's words to the null device. Opened in the code page of Windows (cp1252), that
+        device refused a sign such as ≤ and the run ended as "model error" before its first step."""
+        answer = "a ≤ b → c ≈ d, 完成"
+        code, output, error = self.talos("run", "compare", "--json", "--yes", model=self.model([say(answer)]))
+        self.assertEqual((code, error), (0, ""))
+        data = json.loads(output)
+        self.assertEqual((data["text"], data["stopped"]), (answer, ""))
+
     def test_run_events(self):
         model = self.model([call("write", filePath="sum.py", content="print(6 * 7)\n"),
                             call("bash", command=f'"{PYTHON}" sum.py'), say("It prints 42."), say("Still 42.")])
