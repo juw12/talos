@@ -23,6 +23,9 @@ class AgentTest(Case):
         self.assertEqual(result.proof["level"], "unverified")
         self.assertIn("Before you finish", str(model.requests[-1]["messages"][-1]["content"]))
         self.assertEqual(result.text, "really done")
+        # qwen2.5:3b on Ollama, 2026-12-02: asked to check, it sent nothing, and the run ended with no answer
+        runner, _, _ = self.agent([call("write", filePath="d.txt", content="x\n"), say("made d.txt"), say("")])
+        self.assertEqual(runner.run("make it").text, "made d.txt")
 
         runner, _, _ = self.agent([call("write", filePath="b.txt", content="x\n"),
                                    call("read", filePath="b.txt"), say("done")])
@@ -169,10 +172,19 @@ class AgentTest(Case):
         steps = [call("read", filePath="big.txt"), call("todowrite", todos=[{"content": "x", "status": "pending"}]),
                  say("done")]
 
-        runner, model, events = self.agent(list(steps), context=4096)
+        vault = self.user / "Vault"
+        vault.mkdir()
+        (vault / "note.md").write_text("A note.\n", encoding="utf-8")
+
+        runner, model, events = self.agent(list(steps), context=4096, notes=str(vault))
         runner.run("look at big.txt")
         first = model.requests[0]
         system = first["messages"][0]["content"]
+        # qwen2.5:3b, 2026-12-02: the notes folder came last in its prompt, and it looked for the task's
+        # files there. The short prompt names one folder, the working folder, and names it last.
+        self.assertIn("notes tool", system)
+        self.assertNotIn(str(vault), system)
+        self.assertIn(f"Working folder: {self.work}", system.split("\n\n")[-1])
         offered = [tool["function"]["name"] for tool in first["tools"]]
         self.assertLess(len(system) + len(str(first["tools"])), 4096 * 4 * 0.6)     # under 60% of the window
         self.assertIn("Always use metric units", system)
@@ -183,9 +195,10 @@ class AgentTest(Case):
         self.assertLess(len(self.results(events, "read")[0]), 3400)
         self.assertNotIn("not available", self.results(events, "todowrite")[0])     # unlisted tools still run
 
-        runner, model, events = self.agent(list(steps))                               # a large window: everything
+        runner, model, events = self.agent(list(steps), notes=str(vault))            # a large window: everything
         runner.run("look at big.txt")
         first = model.requests[0]
         self.assertGreater(len(first["tools"]), 20)
+        self.assertIn(str(vault), first["messages"][0]["content"])
         self.assertIn("A long description", first["messages"][0]["content"])
         self.assertFalse(any(event == "warning" and "short prompt" in data for event, data in events))

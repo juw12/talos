@@ -191,20 +191,22 @@ class Agent:
             parts.append(f"# Your role: {self.agent_name}\n{self.spec['prompt']}")
         from . import backends
         shell = backends.shell_name((self.config.get("backend") or {}).get("shell", ""))
-        parts.append(
+        environment = (
             "# Environment\n"
             f"Working folder: {self.cwd}\n"
             f"System: {platform.system()} {platform.release()}; commands for the bash tool run in {shell}"
             f" ({self.ctx.backend.name})\n"
             f"Date: {time.strftime('%Y-%m-%d')}\n"
             f"Git repository: {'yes' if (self.cwd / '.git').exists() else 'no'}")
+        if not self.lean:
+            parts.append(environment)
         for path in rule_files(self.cwd, self.config):
             text = util.read_text(path)[:20000]
             reason = skills.blocked(text)
             if reason:
                 self.emit("warning", f"{path} was not loaded: it {reason}")
                 continue
-            text = fit(text, 2400)
+            text = fit(text, 2000)
             if text:
                 parts.append(f"# Instructions from {path}\n{text}")
         memory = fit(skills.memory_prompt(), 1500)
@@ -212,7 +214,7 @@ class Agent:
             parts.append("# Memory (saved in earlier sessions)\n" + memory)
         if "notes" in self.tool_names or "projects" in self.tool_names:
             from . import knowledge
-            known = fit(knowledge.summary(self.config), 500)
+            known = fit(knowledge.summary(self.config, folders=not self.lean), 500)
             if known:
                 parts.append("# What the user already has\n" + known)
         if "skill" in self.tool_names:
@@ -223,6 +225,12 @@ class Agent:
                 index = skills.index_text(self.cwd)
             if index:
                 parts.append("# Skills (load one with the skill tool before a matching task)\n" + index)
+        if self.lean:
+            # qwen2.5:3b, 2026-12-02: the notes folder was the last folder named in its prompt, and it
+            # took it for the place of the task's files (bash workdir, then the path of an edit). In the
+            # short prompt the working folder is the only folder named, and it is named last.
+            parts.append(environment + "\nThe task's files are in the working folder: name them with "
+                                       "no folder in front.")
         return "\n\n".join(parts)
 
     def schemas(self) -> list:
@@ -336,7 +344,7 @@ class Agent:
         budget = self.config.get("budget") or {}
         usage = {"in": 0, "out": 0, "cost": 0.0}
         steps = nudges = used_tools = pushes = repairs = 0
-        recent, final, stopped = [], "", ""
+        recent, final, stopped, said = [], "", "", ""
         while True:
             if self.abort.is_set():
                 stopped = "stopped by the user"
@@ -391,6 +399,7 @@ class Agent:
                     and nudges < 2)
                 if wants and not self.abort.is_set():
                     nudges += 1
+                    said = reply["content"] or said     # its answer so far: a small model may add nothing to it
                     names = ", ".join(Path(path).name for path in self.proof()["files"][:5])
                     store.add_message(self.session, {
                         "role": "user", "internal": True, "content": NUDGE.format(files=names)})
@@ -414,7 +423,7 @@ class Agent:
                         name=named.group(0) if named else "file.txt")})
                     self.emit("warning", "The model showed code without doing the work; asked it to use its tools.")
                     continue
-                final = reply["content"]
+                final = reply["content"] or said
                 break
             for call in reply["tool_calls"]:
                 self.emit("tool", {"name": call["name"], "arguments": call["arguments"]})

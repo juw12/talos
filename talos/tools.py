@@ -77,6 +77,19 @@ class Context:
 
 # ---------------------------------------------------------------- files
 
+def _same_name_here(ctx, path) -> str:
+    """What to add when a file that is not there has a namesake in the working folder.
+
+    qwen2.5:3b, 2026-12-02, asked to fix calc.py in its working folder: it put a folder it had read in
+    its prompt in front of the name (the notes folder, then the folder of the rules file), was told
+    "outside the project folder", and never came back to the file. Seen in 3 of 3 traced runs."""
+    path = Path(path)
+    here = Path(str(ctx.cwd)) / path.name
+    if not path.name or path.exists() or not here.is_file():
+        return ""
+    return f' A file named {path.name} is in the working folder: use filePath "{path.name}".'
+
+
 def _after_edit(ctx, path: Path) -> str:
     """Format the file, then report problems the language tools see in it."""
     from . import lsp
@@ -107,7 +120,7 @@ def read(ctx, filePath, offset=0, limit=2000):
         near = [item.name for item in path.parent.glob("*")][:30] if path.parent.is_dir() else []
         close = [name for name in near if name.lower().startswith(path.name.lower()[:3])]
         hint = f" Did you mean: {', '.join(close)}?" if close else ""
-        return f"File not found: {path}.{hint}"
+        return f"File not found: {path}.{_same_name_here(ctx, path) or hint}"
     if path.suffix.lower() in IMAGE_TYPES:
         encoded = base64.b64encode(path.read_bytes()).decode("ascii")
         ctx.attachments.append({"type": "image_url", "image_url": {
@@ -174,7 +187,7 @@ def _replace(text: str, old: str, new: str, every=False):
 def edit(ctx, filePath, oldString, newString, replaceAll=False):
     path = ctx.path(filePath)
     if not path.exists():
-        return f"File not found: {path}. Use write to create it."
+        return f"File not found: {path}.{_same_name_here(ctx, path) or ' Use write to create it.'}"
     if oldString == newString:
         return "oldString and newString are the same; nothing to change."
     text, problem = _replace(util.read_text(path), oldString, newString, bool(replaceAll))
@@ -249,8 +262,14 @@ def _walk(root: Path, include=""):
                 yield Path(folder) / name
 
 
+def _not_there(ctx, root) -> str:
+    """qwen2.5:3b, 2026-12-02: the description said "(default: project)", it sent path="project", and
+    read "No matches." for a folder that does not exist."""
+    return f"Not a folder: {root}. Leave path out to look in the working folder {ctx.cwd}."
+
+
 @tool("grep", "read", "Search file contents with a regular expression.",
-      pattern="string|Regular expression", path_opt="string|Folder or file to search (default: project)",
+      pattern="string|Regular expression", path_opt="string|Other folder or file; leave out for the working folder",
       include_opt="string|Only files matching this glob, e.g. *.py")
 def grep(ctx, pattern, path="", include=""):
     try:
@@ -258,6 +277,8 @@ def grep(ctx, pattern, path="", include=""):
     except re.error as error:
         return f"Bad regular expression: {error}"
     root = ctx.path(path or ".")
+    if not root.exists():
+        return _not_there(ctx, root)
     hits = []
     for file in ([root] if root.is_file() else _walk(root, include)):
         try:
@@ -275,9 +296,12 @@ def grep(ctx, pattern, path="", include=""):
 
 
 @tool("glob", "read", "Find files by name pattern, newest first.",
-      pattern="string|Glob such as **/*.py", path_opt="string|Folder to search (default: project)")
+      pattern="string|Glob such as **/*.py",
+      path_opt="string|Other folder; leave out for the working folder")
 def glob(ctx, pattern, path=""):
     root = ctx.path(path or ".")
+    if not root.is_dir():
+        return _not_there(ctx, root)
     found = [item for item in root.glob(pattern)
              if item.is_file() and not (set(item.relative_to(root).parts) & SKIP_DIRS)]
     found.sort(key=lambda item: item.stat().st_mtime, reverse=True)
@@ -286,11 +310,11 @@ def glob(ctx, pattern, path=""):
 
 
 @tool("list", "read", "List the files in a folder as a tree.",
-      path_opt="string|Folder (default: project)")
+      path_opt="string|Other folder; leave out for the working folder")
 def list_(ctx, path=""):
     root = ctx.path(path or ".")
     if not root.is_dir():
-        return f"Not a folder: {root}"
+        return _not_there(ctx, root)
     lines = [str(root)]
     for count, file in enumerate(_walk(root)):
         if count >= 200:
@@ -304,7 +328,7 @@ def list_(ctx, path=""):
 
 @tool("bash", "bash", "Run a command in the shell named in the system prompt. Use background for servers.",
       command="string|The command line", timeout_opt="integer|Seconds to wait (default 120)",
-      workdir_opt="string|Folder to run in (default: project)",
+      workdir_opt="string|Other folder to run in; leave out for the working folder",
       background_opt="boolean|Start it and return at once; check it with the process tool")
 def bash(ctx, command, timeout=120, workdir="", background=False):
     cwd = str(ctx.path(workdir)) if workdir else str(ctx.cwd)
@@ -318,7 +342,12 @@ def bash(ctx, command, timeout=120, workdir="", background=False):
         return f"Started in the background as {identifier}. Use the process tool to read its output."
     code, output = ctx.backend.run(command, cwd, int(timeout or 120), ctx.abort)
     ctx.checks.append({"command": command, "exit": code})
-    return f"{util.clip(output.strip(), OUTPUT_LIMIT) or '(no output)'}\n[exit code {code}]"
+    where = ""
+    if code and workdir and Path(cwd) != Path(str(ctx.cwd)):
+        # qwen2.5:3b, 2026-12-02: it named the notes folder from its prompt as workdir, read "No such
+        # file", and told the user the file was missing. The result now says where the command ran.
+        where = f"\n[this ran in {cwd}, not in the working folder {ctx.cwd}]"
+    return f"{util.clip(output.strip(), OUTPUT_LIMIT) or '(no output)'}\n[exit code {code}]{where}"
 
 
 @tool("process", "bash", "Look at, or stop, commands started in the background.",
@@ -690,7 +719,7 @@ def run_tool(ctx: Context, name: str, arguments: dict, extra=None) -> str:
             target = str(ctx.path(target))
         refusal = ctx.gate.check(name, target, found.kind)
         if refusal:
-            return refusal
+            return refusal + (_same_name_here(ctx, target) if found.kind == "edit" else "")
     changed = plugins.fire("tool.before", ctx.cwd, name=name, arguments=arguments)
     if isinstance(changed, dict):
         arguments = changed

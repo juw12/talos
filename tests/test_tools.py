@@ -95,6 +95,43 @@ class ShellTest(Case):
         self.assertIn("still running", output)
         self.assertIn("Stopped p1", killed)
 
+    def test_a_folder_that_is_not_the_working_folder_is_named(self):
+        # qwen2.5:3b on Ollama, 2026-12-02: asked to fix a test in the working folder, it gave the notes
+        # folder named in its prompt as workdir, read "No such file", and reported the file as missing
+        other = self.tmp / "notes"
+        other.mkdir()
+        (self.work / "here.py").write_text("print('found')\n", encoding="utf-8")
+        runner, _, events = self.agent([
+            call("bash", command=f'"{PYTHON}" here.py', workdir=str(other)),
+            call("bash", command=f'"{PYTHON}" here.py'),
+            call("bash", command=f'"{PYTHON}" -c "print(1)"', workdir=str(other)),
+            call("grep", pattern="found", path="project"),
+            call("glob", pattern="*.py", path="project"),
+            call("list", path="project"),
+            call("grep", pattern="found"),
+            call("edit", filePath=str(other / "here.py"), oldString="found", newString="fixed"),
+            call("read", filePath=str(other / "here.py")),
+            call("edit", filePath=str(other / "nowhere.py"), oldString="a", newString="b"),
+            say("done"),
+        ])
+        runner.run("run it")
+        # it also put that folder in front of the name of the file to change, and was only told "not allowed"
+        refused, plain = self.results(events, "edit")
+        self.assertIn("outside the project folder", refused)
+        self.assertIn('A file named here.py is in the working folder: use filePath "here.py".', refused)
+        self.assertIn('use filePath "here.py"', self.results(events, "read")[0])
+        self.assertNotIn("working folder", plain)       # no namesake here: nothing to point at
+        missed, found, fine = self.results(events, "bash")
+        self.assertIn(f"[this ran in {other}, not in the working folder {self.work}]", missed)
+        self.assertIn("found", found)
+        self.assertNotIn("working folder", found)
+        self.assertNotIn("working folder", fine)        # a command that worked needs no remark
+        # the same model read "(default: project)", sent path="project", and was told "No matches."
+        wrong, right = self.results(events, "grep")
+        for answer in (wrong, self.results(events, "glob")[0], self.results(events, "list")[0]):
+            self.assertIn(f"Leave path out to look in the working folder {self.work}", answer)
+        self.assertIn("here.py:1: print('found')", right)
+
     def test_execute_code_calls_tools(self):
         (self.work / "data.txt").write_text("seven\n", encoding="utf-8")
         script = "\n".join([
