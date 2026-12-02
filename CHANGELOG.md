@@ -1,5 +1,45 @@
 # Versions
 
+## 0.2.2 (2 Dec 2026)
+
+Talos on a busy PC: next to other Talos processes, and next to an Ollama that is slow to answer.
+
+Added
+- `talos doctor` has a row **Ollama**: how many local models it found, or why it found none. An Ollama
+  that runs but does not send its list of models is named as that. Until now this looked like "no Ollama".
+
+Fixed
+- Local models came and went. Ollama's list of models was slow on a PC whose processor was fully used
+  while three other programs asked the same Ollama: 16 to 80 s, or an error, where it takes 0.1 s when
+  nobody else asks. Talos waits 2 s. It now keeps the last list Ollama sent and shows that one while
+  Ollama runs and its list does not come. A model named in full (`ollama/<name>`) never needed the list.
+- A run on a small model ended with no answer: asked to check its change, the model sent nothing, and
+  that empty reply replaced the answer it had given. The answer is kept.
+- A command that fails in another folder than the working folder now says so in its result. A small model
+  had named the notes folder from its prompt as the folder to run in, read "No such file", and told the
+  user the file was missing. `grep`, `glob` and `list` say so too, where they said "No matches".
+- A file that is not where the model looked, but is in the working folder under the same name, is
+  pointed at: `use filePath "calc.py"`. A small model put a folder from its prompt in front of the name,
+  was told "outside the project folder", and never came back to the file.
+- A small model that says what it will do next and stops ("Let's edit `calc.py` with this
+  correction.") is asked once to do it. Before, that sentence was the answer and nothing was changed.
+- The short prompt for a small window names one folder, the working folder, and names it last. It
+  used to end with where the user's notes are, and a small model looked for the task's files there.
+  To keep that prompt under 60% of a 4096-token window, it takes 2,000 characters of a rules file (2,400).
+- `database is locked`: 6 of 95 batch runs ended this way when several Talos processes used one
+  `talos.db`. The file now uses a write-ahead log, so a process that is reading no longer stops another
+  one's write, and a write waits up to 60 s for another writer.
+
+Measured
+- `talos tune` (three jobs) on two small Ollama models, on a laptop with no graphics card they can use
+  (Core Ultra 7 258V, processor only, other work running). 0.2.1, one run: gemma3:1b 1 of 3,
+  qwen2.5:3b 1 of 3. 0.2.2, two runs: gemma3:1b 2 of 3 both times, qwen2.5:3b 3 of 3 and 2 of 3.
+  "Makes a file" went from 0 of 2 to 4 of 4. "Fixes a failing test" went from 0 of 2 to 1 of 4: a
+  model of this size still names the wrong lines to change more often than not.
+
+Project
+- 150 tests (0.2.1 had 145).
+
 ## 0.2.1 (2 Dec 2026)
 
 Talos for a Windows PC with no Python.

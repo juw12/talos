@@ -1,5 +1,7 @@
 import json
+import sqlite3
 
+from talos import store as store_module
 from talos.fake import call, say
 from tests.base import Case
 
@@ -95,3 +97,44 @@ class StoreTest(Case):
         runner, _, events = self.agent([call("session_search", query="coolant pump"), say("found")])
         runner.run("what broke before?")
         self.assertIn("pump", self.results(events, "session_search")[0])
+
+    def test_another_program_reading_does_not_stop_a_write(self):
+        # a pool of batch runs shares one talos.db: 6 of 95 runs ended with 'database is locked'
+        # at a commit while another Talos process was reading (2026-12-01/02)
+        session = self.store.new_session(self.work, title="shared file")
+        reader = sqlite3.connect(str(self.store.path), isolation_level=None)
+        self.closers.append(reader.close)
+        reader.execute("begin")
+        self.assertEqual(reader.execute("select count(*) from sessions").fetchone()[0], 1)   # its read is still open
+
+        self.store.add_usage(session, 10, 5, 0.0)
+        self.store.add_message(session, {"role": "user", "content": "written while another program reads"})
+
+        self.assertEqual(self.store.session(session)["tokens_in"], 10)
+        reader.execute("commit")
+        self.assertEqual(reader.execute("select count(*) from messages").fetchone()[0], 1)
+        self.assertGreaterEqual(self.store.db.execute("pragma busy_timeout").fetchone()[0], 30000)
+
+    def test_a_file_in_use_is_opened_as_it_is(self):
+        # the switch to a write-ahead log needs the file alone: when an older Talos has it open,
+        # the new one must start at once and work, and switch at a later start
+        old = sqlite3.connect(str(self.tmp / "old.db"), isolation_level=None)
+        self.closers.append(old.close)
+        old.executescript(store_module.SCHEMA)               # a file an earlier version made
+        old.execute("create virtual table search using fts5(text, session unindexed, role unindexed)")
+        old.execute("begin")
+        old.execute("select * from sessions").fetchall()     # and is reading right now
+
+        started = store_module.time.time()
+        second = store_module.Store(self.tmp / "old.db")
+        self.closers.append(second.close)
+        self.assertLess(store_module.time.time() - started, 5)
+        self.assertNotEqual(second.db.execute("pragma journal_mode").fetchone()[0], "wal")
+        old.execute("commit")
+        session = second.new_session(self.work, title="still works")
+        self.assertEqual(second.session(session)["title"], "still works")
+
+        third = store_module.Store(self.tmp / "old.db")     # the next start finds the file free and switches
+        self.closers.append(third.close)
+        self.assertEqual(third.db.execute("pragma journal_mode").fetchone()[0], "wal")
+        self.assertEqual(third.session(session)["title"], "still works")

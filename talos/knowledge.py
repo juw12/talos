@@ -224,14 +224,15 @@ def project_line(project: dict) -> str:
     return " ".join(parts)
 
 
-def summary(config) -> str:
-    """One or two lines for the system prompt: what is there to look up. Never starts a program."""
+def summary(config, folders=True) -> str:
+    """One or two lines for the system prompt: what is there to look up. Never starts a program.
+    Without `folders` the notes are named, not where they are (the notes tool knows that)."""
     lines = []
-    folders = vaults(config)
-    if folders:
-        lines.append("The user's notes are in " + ", ".join(str(folder) for folder in folders[:3])
-                     + ". Search them with the notes tool before you answer questions about their work, "
-                       "decisions or past projects.")
+    found = vaults(config)
+    if found:
+        where = "are in " + ", ".join(str(folder) for folder in found[:3]) if folders else "can be searched"
+        lines.append(f"The user's notes {where}. Search them with the notes tool before you answer "
+                     "questions about their work, decisions or past projects.")
     cache = util.load_json_file(util.home() / "projects.json", None)
     count = len(cache.get("projects") or []) if isinstance(cache, dict) else 0
     if count or _settings(config).get("folders"):
