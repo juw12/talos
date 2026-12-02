@@ -142,7 +142,8 @@ class Repl:
         finally:
             runner.close()
         if result.stopped:
-            self.say(result.text if result.stopped == "model error" else f"  Stopped: {result.stopped}")
+            self.say(result.text if result.stopped in ("model error", agent_module.BLOCKED)
+                     else f"  Stopped: {result.stopped}")
         if result.proof_line():
             self.say("  " + result.proof_line())
         return result

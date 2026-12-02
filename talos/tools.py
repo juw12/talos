@@ -170,6 +170,33 @@ def _spans(text: str, old: str) -> list:
     return found
 
 
+def _lead(line: str) -> str:
+    return line[:len(line) - len(line.lstrip())]
+
+
+def _indent_like(found: str, old: str, new: str) -> str:
+    """`old` was found only with its indentation ignored, so `new` would go in with the same wrong indentation.
+    qwen2.5:3b, 2026-12-02, read "    return a - b" and sent oldString and newString with no indentation: the
+    edit went through and the file no longer parsed. Each new line gets the indentation of the file's line
+    it replaces (when both texts have as many lines), else what the first line was short of."""
+    have, asked = found.strip("\n").splitlines(), old.strip("\n").splitlines()
+    lines = new.split("\n")
+    if not have or not asked:
+        return new
+    short = _lead(have[0])[len(_lead(asked[0])):] if _lead(have[0]).startswith(_lead(asked[0])) else ""
+    same_length = len(new.strip("\n").splitlines()) == len(asked) == len(have)
+    blank_start = next((index for index, line in enumerate(lines) if line.strip()), 0)
+    for index, line in enumerate(lines):
+        place = index - blank_start
+        if not line.strip():
+            continue
+        if same_length and 0 <= place < len(asked) and _lead(line) == _lead(asked[place]):
+            lines[index] = _lead(have[place]) + line.lstrip()
+        else:
+            lines[index] = short + line
+    return "\n".join(lines)
+
+
 def _replace(text: str, old: str, new: str, every=False):
     spans = _spans(text, old)
     if not spans:
@@ -177,7 +204,8 @@ def _replace(text: str, old: str, new: str, every=False):
     if len(spans) > 1 and not every:
         return None, f"oldString matches {len(spans)} places. Add more lines around it, or set replaceAll."
     for start, end in reversed(spans if every else spans[:1]):
-        text = text[:start] + new + text[end:]
+        found = text[start:end]
+        text = text[:start] + (new if found == old else _indent_like(found, old, new)) + text[end:]
     return text, ""
 
 
@@ -190,8 +218,12 @@ def edit(ctx, filePath, oldString, newString, replaceAll=False):
         return f"File not found: {path}.{_same_name_here(ctx, path) or ' Use write to create it.'}"
     if oldString == newString:
         return "oldString and newString are the same; nothing to change."
-    text, problem = _replace(util.read_text(path), oldString, newString, bool(replaceAll))
+    before = util.read_text(path)
+    text, problem = _replace(before, oldString, newString, bool(replaceAll))
     if text is None:
+        if problem.startswith("oldString was not found") and 0 < len(before) <= 1500:
+            # a short file is shown at once: a small model guesses again instead of reading (qwen2.5:3b, 2026-12-02)
+            return f"oldString was not found. The file is now:\n{before.rstrip()}\nCopy the exact lines from it."
         return problem
     _save(ctx, path, text)
     return f"Edited {path}." + _after_edit(ctx, path)

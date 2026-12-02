@@ -365,7 +365,8 @@ def command_run(args, config, store):
         out(json.dumps({"event": "result", "data": answer} if events else answer, ensure_ascii=False))
     else:
         if result.stopped:
-            out(result.text if result.stopped == "model error" else f"Stopped: {result.stopped}")
+            out(result.text if result.stopped in ("model error", agent_module.BLOCKED)
+                else f"Stopped: {result.stopped}")
         if result.stopped == "model error":
             out(other_ways(config))
         if result.proof_line():

@@ -238,8 +238,8 @@ class LLM:
                     }
                     for index, call in enumerate(message.get("tool_calls") or [])
                 ]
-                return text, calls, data.get("usage") or {}
-            text_parts, calls, usage = [], {}, {}
+                return text, calls, data.get("usage") or {}, choice.get("finish_reason") or ""
+            text_parts, calls, usage, finish = [], {}, {}, ""
             for raw in response:
                 if abort is not None and abort.is_set():
                     break
@@ -255,6 +255,7 @@ class LLM:
                     continue
                 usage = chunk.get("usage") or usage
                 for choice in chunk.get("choices") or []:
+                    finish = choice.get("finish_reason") or finish
                     delta = choice.get("delta") or {}
                     if delta.get("content"):
                         text_parts.append(delta["content"])
@@ -268,10 +269,12 @@ class LLM:
                         function = call.get("function") or {}
                         slot["name"] = function.get("name") or slot["name"]
                         slot["arguments_text"] += function.get("arguments") or ""
-            return "".join(text_parts), [calls[key] for key in sorted(calls)], usage
+            return "".join(text_parts), [calls[key] for key in sorted(calls)], usage, finish
 
     def chat(self, model: dict, messages, tools=None, on_text=None, abort=None, temperature=None, spare=False):
-        """Returns {"content", "tool_calls", "usage": {"in", "out"}}.
+        """Returns {"content", "tool_calls", "finish", "usage": {"in", "out"}}.
+
+        finish is the server's reason for ending its answer ("stop", "tool_calls", "content_filter"), or "".
 
         spare: another model stands by, so a server that cannot be reached is not waited for long."""
         if model.get("routes"):
@@ -339,7 +342,7 @@ class LLM:
                 payload["tools"] = tools
             try:
                 # buffer text in text mode so <tool> blocks are not shown to the user
-                text, raw_calls, usage = self._post(
+                text, raw_calls, usage, finish = self._post(
                     model, payload, None if use_text else on_text, abort
                 )
             except urllib.error.HTTPError as error:
@@ -384,6 +387,7 @@ class LLM:
             return {
                 "content": text,
                 "tool_calls": calls,
+                "finish": finish,
                 "usage": {
                     "in": int(usage.get("prompt_tokens") or estimate_tokens(payload["messages"])),
                     "out": int(usage.get("completion_tokens") or len(text) // 4),
