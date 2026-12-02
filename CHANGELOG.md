@@ -30,6 +30,13 @@ Fixed
   `talos.db`. The file now uses a write-ahead log, so a process that is reading no longer stops another
   one's write, and a write waits up to 60 s for another writer.
 
+Measured
+- `talos tune` (three jobs) on two small Ollama models, on a laptop with no graphics card they can use
+  (Core Ultra 7 258V, processor only, other work running). 0.2.1, one run: gemma3:1b 1 of 3,
+  qwen2.5:3b 1 of 3. 0.2.2, two runs: gemma3:1b 2 of 3 both times, qwen2.5:3b 3 of 3 and 2 of 3.
+  "Makes a file" went from 0 of 2 to 4 of 4. "Fixes a failing test" went from 0 of 2 to 1 of 4: a
+  model of this size still names the wrong lines to change more often than not.
+
 Project
 - 150 tests (0.2.1 had 145).
 
