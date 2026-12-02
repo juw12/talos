@@ -2,7 +2,8 @@
 
 The short form is in the [README](../README.md#what-was-checked). This page keeps every run with its
 date and its numbers. The number of tests grew with the program: 80 on 21 Nov 2026, 93 on 22 Nov 2026,
-143 in version 0.2.0, 145 in version 0.2.1. The README's number is held to the real one by `tests/test_readme.py`.
+143 in version 0.2.0, 145 in version 0.2.1, 150 in version 0.2.2,
+154 in version 0.2.3. The README's number is held to the real one by `tests/test_readme.py`.
 
 ## What was checked
 
@@ -36,6 +37,19 @@ date and its numbers. The number of tests grew with the program: 80 on 21 Nov 20
 - CI runs the tests, the demo and the install on Windows, Linux and macOS, each with Python 3.13
   and 3.9: six jobs. On 22 Nov 2026 all six passed. Linux with Python 3.9 runs on Ubuntu 24.04,
   the last of GitHub's Linux images that offers that Python; the other Linux job runs on the newest.
+
+- Each Windows, Mac and Android app build is opened on GitHub's machines before it is published: on
+  Windows and on a Mac the page loads, the app starts and can store data; on an Android emulator it
+  installs, opens and stays up.
+- `talos.exe` (Talos as one file for a Windows PC with no Python): each build is started on GitHub's
+  Windows machine with Python taken off its PATH. It prints its version, runs the demo, runs a script
+  that uses standard modules, and from 0.2.3 on `talos doctor` must show that a command written as
+  `python ...` reached the Python inside the exe.
+- 2 Dec 2026, `talos.exe` 0.2.2 on a real PC (Windows 10 Pro 19045, every folder holding `python.exe`,
+  `python3.exe` or `py.exe` taken off PATH for the run): `--version` in 1.2 s, the demo in 6.7 s with
+  *Proof: checked*, a script with standard modules in 1.1 s. Not covered by that run: Python is
+  installed on that PC, only off PATH; the file came through `curl`, so the SmartScreen question that
+  follows a download in a browser and a double-click was not seen; no real model was used.
 
 ## What is not checked, and limits
 
@@ -76,6 +90,8 @@ date and its numbers. The number of tests grew with the program: 80 on 21 Nov 20
   some of them.
 - Free models of OpenCode Zen answer only inside OpenCode. With such a model picked, Talos says
   so in one line and names the agents installed on the computer that can take the job.
+- `talos.exe` is not code-signed. The Python inside it has the standard library only: a command
+  such as `pip install` or `python -m pytest` needs a Python installed on the PC.
 - A very small model (1 GB) follows instructions poorly. In two real runs it created the file
   once and wrote a broken tool call once. Use a 7 GB+ local model or a paid model for real work.
 - Missing: OpenCode's terminal themes and its IDE extension; Hermes' voice input and its
