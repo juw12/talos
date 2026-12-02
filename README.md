@@ -65,8 +65,9 @@ run: <https://juw12.github.io/talos/>
    No Python on a Windows PC: download
    [`talos.exe`](https://github.com/juw12/talos/releases/latest/download/talos.exe), Talos as one file
    with Python inside, and write `talos.exe` where this page writes `python -m talos`. It is not
-   code-signed; each build is started and runs the demo on a Windows machine of GitHub before it
-   is published, and no real PC has run it yet.
+   code-signed; each build is started and runs the demo on a Windows machine of GitHub, with Python
+   taken off its PATH, before it is published, and no real PC has run it yet. A command that a model
+   writes as `python ...` still needs a Python on the PC.
 2. **See it work.** `python -m talos demo` (the run above, no model needed).
 3. **Find your models.** `python -m talos doctor` shows which models and tools it found on your PC.
    With [Ollama](https://ollama.com) running, Talos finds its models by itself.
@@ -161,7 +162,7 @@ you chose, and only the parts the agent looks up.
 
 ## What was checked
 
-- The suite has 143 tests. CI runs them, the demo and the install on Windows, Linux and macOS, each
+- The suite has 145 tests. CI runs them, the demo and the install on Windows, Linux and macOS, each
   with Python 3.13 and 3.9 (six jobs), on every change; the badge at the top shows the last run.
 - The features table says for each feature which test covers it: [PARITY.md](PARITY.md).
 - Real runs, not only tests: a small free local model, a real job through OpenCode on a Mac, and a
@@ -183,7 +184,7 @@ Every run, with its date and its numbers: [docs/checked.md](docs/checked.md).
   for real work.
 - Missing: OpenCode's terminal themes and its IDE extension; Hermes' voice input and its
   reinforcement-learning tools. Listed in [PARITY.md](PARITY.md).
-- This is version 0.2.0 of a young project. Expect rough edges.
+- This is version 0.2.1 of a young project. Expect rough edges.
 
 The whole list, with what was measured: [docs/checked.md](docs/checked.md#what-is-not-checked-and-limits).
 

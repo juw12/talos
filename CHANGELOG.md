@@ -1,5 +1,25 @@
 # Versions
 
+## 0.2.1 (2 Dec 2026)
+
+Talos for a Windows PC with no Python.
+
+Added
+- `talos.exe`: Talos for Windows as one file with Python and its standard library inside, attached to
+  the release. Before it is attached, GitHub's Windows machine takes Python off its PATH, starts the
+  exe, runs the demo with it and lets it run a script.
+- `talos --python script.py`: runs a script the way `python script.py` does. The exe starts the scripts
+  of a run this way (the demo, `execute_code`, `talos tune`), because a PC that has only `talos.exe`
+  has no `python.exe`. A command that a model writes as `python ...` still needs a Python on that PC.
+
+Fixed
+- The first build of `talos.exe` (for 0.2.0) did not find the `talos` package and was never published;
+  0.2.0 has no `talos.exe`.
+
+Project
+- A change to the release build is now built and started on its pull request, before a tag exists.
+- 145 tests (0.2.0 had 143).
+
 ## 0.2.0 (2 Dec 2026)
 
 Everything since the first version, eleven days of use on Windows and a Mac.
@@ -15,8 +35,6 @@ Added
 - `talos run --events`: each step as one line of JSON, for a phone page or an editor.
 - `talos auth login openrouter`: sign in through the browser, no key to copy.
 - The site, <https://juw12.github.io/talos/>, held to the program by a test.
-- `talos.exe`: Talos for Windows as one file with Python inside, attached to the release. It is started
-  and runs the demo on GitHub's Windows machine before it is attached.
 
 Fixed
 - Proof: a check that starts with `cd` is counted as a check.

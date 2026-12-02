@@ -3,10 +3,12 @@ import io
 import json
 import os
 import subprocess
+import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from talos import cli, repl
+from talos import cli, repl, util
 from talos.fake import call, say
 from tests.base import PYTHON, Case
 from tests.test_parity import ROOT
@@ -313,3 +315,27 @@ class CliTest(CliCase):
         self.assertIn("Proof: checked", output)
         self.assertIn("area.py exists now: False", output)
         self.assertEqual(list(self.work.iterdir()), [])
+
+    def test_python_runs_a_script(self):
+        """`talos --python script.py a b` is `python script.py a b`: the one-file exe runs scripts this way."""
+        (self.work / "helper.py").write_text("WORD = 'beside the script'\n", encoding="utf-8")
+        script = self.work / "show.py"
+        script.write_text("import sys\nimport helper\n\nif __name__ == '__main__':\n"
+                          "    print(helper.WORD, sys.argv[1:])\n    sys.exit(3)\n", encoding="utf-8")
+        environment = dict(os.environ, PYTHONPATH=str(ROOT), PYTHONIOENCODING="utf-8")
+        done = subprocess.run([PYTHON, "-m", "talos", "--python", str(script), "a", "b"], capture_output=True,
+                              text=True, encoding="utf-8", errors="replace", env=environment,
+                              cwd=str(self.home), timeout=120)
+        self.assertEqual((done.returncode, done.stderr), (3, ""))
+        self.assertEqual(done.stdout.strip(), "beside the script ['a', 'b']")
+        script.write_text("raise ValueError('broken on purpose')\n", encoding="utf-8")
+        done = subprocess.run([PYTHON, "-m", "talos", "--python", str(script)], capture_output=True,
+                              text=True, encoding="utf-8", errors="replace", env=environment,
+                              cwd=str(self.home), timeout=120)
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("ValueError: broken on purpose", done.stderr)
+
+    def test_the_command_for_a_script_in_the_exe(self):
+        self.assertEqual(util.python_command(), [sys.executable])
+        with mock.patch.object(sys, "frozen", True, create=True):
+            self.assertEqual(util.python_command(), [sys.executable, "--python"])

@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import ssl
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -22,6 +23,14 @@ def home() -> Path:
 def user_home() -> Path:
     """The user's home, where OpenCode and Hermes keep their files."""
     return Path(os.environ.get("TALOS_USER_HOME") or Path.home())
+
+
+def python_command() -> list:
+    """The start of a command that runs a Python script. The one-file exe has no python.exe: there the exe
+    runs the script itself, with the Python it carries (`talos.exe --python script.py`)."""
+    if getattr(sys, "frozen", False):
+        return [sys.executable, "--python"]
+    return [sys.executable]
 
 
 def install_folders() -> list:
