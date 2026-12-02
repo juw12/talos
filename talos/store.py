@@ -11,6 +11,8 @@ from pathlib import Path
 
 from . import util
 
+BUSY_WAIT = 60      # seconds a write waits while another Talos process holds the file
+
 SCHEMA = """
 create table if not exists sessions (
     id text primary key, title text, agent text, model text, cwd text, parent text,
@@ -33,10 +35,11 @@ class Store:
     def __init__(self, path=None):
         self.path = Path(path) if path else util.home() / "talos.db"
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.db = sqlite3.connect(str(self.path), check_same_thread=False)
+        self.db = sqlite3.connect(str(self.path), check_same_thread=False, timeout=BUSY_WAIT)
         self.db.row_factory = sqlite3.Row
         self.lock = threading.RLock()
         with self.lock:
+            self._shared_file()
             self.db.executescript(SCHEMA)
             try:
                 self.db.execute(
@@ -51,6 +54,22 @@ class Store:
     def close(self):
         with self.lock:
             self.db.close()
+
+    def _shared_file(self):
+        """Several Talos processes use this one file (a pool of batch runs, the chat page, a helper).
+        With a write-ahead log a program that is reading no longer stops another one's commit:
+        6 of 95 batch runs ended with 'database is locked' on 2026-12-01/02. The switch needs the
+        file alone for a moment and is kept in the file, so it is tried briefly and left for the
+        next start when another process is using it."""
+        try:
+            if self.db.execute("pragma journal_mode").fetchone()[0].lower() == "wal":
+                return
+            self.db.execute("pragma busy_timeout = 200")
+            self.db.execute("pragma journal_mode = wal")
+        except sqlite3.OperationalError:
+            pass
+        finally:
+            self.db.execute(f"pragma busy_timeout = {BUSY_WAIT * 1000}")
 
     # ------------------------------------------------------------ sessions
     def new_session(self, cwd, agent="build", model="", title="", parent="", source="cli") -> str:

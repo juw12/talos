@@ -268,14 +268,19 @@ def list_models(config: dict) -> list:
     for provider_name, provider in (config.get("provider") or {}).items():
         for model_id in (provider.get("models") or {}):
             names.append(f"{provider_name}/{model_id}")
-    ollama = ((config.get("provider") or {}).get("ollama") or {}).get("options") or {}
-    address = (ollama.get("baseURL") or PRESETS["ollama"][0]).rstrip("/")
-    address = address[:-3] if address.endswith("/v1") else address
-    names += ollama_models(address)
+    names += ollama_models(ollama_address(config))
     return sorted(set(names))
 
 
+def ollama_address(config: dict) -> str:
+    """Where the local Ollama listens: the config's address, else its usual one."""
+    ollama = ((config.get("provider") or {}).get("ollama") or {}).get("options") or {}
+    address = (ollama.get("baseURL") or PRESETS["ollama"][0]).rstrip("/")
+    return address[:-3] if address.endswith("/v1") else address
+
+
 TAGS_FRESH = 20   # seconds an answer from Ollama is reused before asking again
+LIST_WAIT = 10    # seconds the check waits for Ollama's model list before it calls the list stuck
 _TAGS = {}        # address -> {"at": when it was read, "names": [...], "busy": a refresh is running}
 _TAGS_LOCK = threading.Lock()
 
@@ -288,6 +293,38 @@ def _read_tags(address: str) -> list:
     except (OSError, ValueError):
         pass
     return []
+
+
+def ollama_check(config: dict) -> tuple:
+    """(fine, what was found) about the local Ollama: its models, or why Talos sees none.
+
+    'It runs, but its list of models does not answer' is a real case and looked like 'no Ollama':
+    Ollama 0.40.17 asks ollama.com while it lists, and on an office network that drops that
+    connection the list never came (ASUS, 2026-12-02: no answer in 40 s; 0.07 s after
+    OLLAMA_NO_CLOUD=1)."""
+    address = ollama_address(config)
+    names = ollama_models(address)
+    if names:
+        return True, f"{len(names)} model(s) at {address}"
+    try:
+        status, data = util.http_json("GET", address + "/api/version", timeout=5)
+    except (OSError, ValueError):
+        status, data = 0, {}
+    if status != 200:
+        return True, f"not running at {address} (optional: free local models, https://ollama.com)"
+    version = data.get("version") or "?"
+    try:
+        status, data = util.http_json("GET", address + "/api/tags", timeout=LIST_WAIT)
+    except (OSError, ValueError):
+        return False, (f"running (version {version}), but its list of models does not answer, so Talos "
+                       "finds no local model. Ollama asks ollama.com while it lists: on a network that "
+                       "blocks that, set OLLAMA_NO_CLOUD=1 and start Ollama again")
+    names = [f"ollama/{item['name']}" for item in data.get("models", [])] if status == 200 else []
+    if not names:
+        return True, f"running (version {version}), no model yet: ollama pull <model>"
+    with _TAGS_LOCK:        # the list is slow here, not stuck: keep it, so the models show up from now on
+        _TAGS[address] = {"at": time.time(), "names": names, "busy": False}
+    return True, f"{len(names)} model(s) at {address} (the list took over 2 s)"
 
 
 def ollama_models(address: str) -> list:

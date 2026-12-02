@@ -1,5 +1,23 @@
 # Versions
 
+## 0.2.2 (2 Dec 2026)
+
+Talos next to other Talos processes, and next to an Ollama that does not answer.
+
+Added
+- `talos doctor` has a row **Ollama**: how many local models it found, or why it found none. An Ollama
+  that runs but never sends its list of models is named as that, with the fix. Ollama 0.40.17 asks
+  ollama.com while it lists; on an office network that drops that connection the list did not come in
+  40 s, and came in 0.07 s once `OLLAMA_NO_CLOUD=1` was set. Until now this looked like "no Ollama".
+
+Fixed
+- `database is locked`: 6 of 95 batch runs ended this way when several Talos processes used one
+  `talos.db`. The file now uses a write-ahead log, so a process that is reading no longer stops another
+  one's write, and a write waits up to 60 s for another writer.
+
+Project
+- 148 tests (0.2.1 had 145).
+
 ## 0.2.1 (2 Dec 2026)
 
 Talos for a Windows PC with no Python.

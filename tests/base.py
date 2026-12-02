@@ -39,7 +39,7 @@ class FakeHttp:
                 self.end_headers()
                 try:
                     self.wfile.write(data)
-                except (BrokenPipeError, ConnectionResetError):
+                except ConnectionError:
                     pass                                    # the caller had read enough and hung up
 
             do_GET = do_POST = do_PUT = answer

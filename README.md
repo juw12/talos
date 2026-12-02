@@ -162,7 +162,7 @@ you chose, and only the parts the agent looks up.
 
 ## What was checked
 
-- The suite has 145 tests. CI runs them, the demo and the install on Windows, Linux and macOS, each
+- The suite has 148 tests. CI runs them, the demo and the install on Windows, Linux and macOS, each
   with Python 3.13 and 3.9 (six jobs), on every change; the badge at the top shows the last run.
 - The features table says for each feature which test covers it: [PARITY.md](PARITY.md).
 - Real runs, not only tests: a small free local model, a real job through OpenCode on a Mac, and a
@@ -184,7 +184,7 @@ Every run, with its date and its numbers: [docs/checked.md](docs/checked.md).
   for real work.
 - Missing: OpenCode's terminal themes and its IDE extension; Hermes' voice input and its
   reinforcement-learning tools. Listed in [PARITY.md](PARITY.md).
-- This is version 0.2.1 of a young project. Expect rough edges.
+- This is version 0.2.2 of a young project. Expect rough edges.
 
 The whole list, with what was measured: [docs/checked.md](docs/checked.md#what-is-not-checked-and-limits).
 

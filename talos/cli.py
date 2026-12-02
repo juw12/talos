@@ -83,10 +83,12 @@ def doctor_rows(config: dict) -> list:
         rows.append({"name": name, "ok": bool(ok), "detail": str(detail)})
 
     add("Python", sys.version_info >= (3, 9), sys.version.split()[0])
+    ollama = config_module.ollama_check(config)      # first: a slow list it reads is there for the rows below
     model = config_module.pick_default_model(config)
     add("Model", model, model or "none: start Ollama, or set \"model\" in " + str(util.home() / "talos.json"))
     models = config_module.list_models(config)
     add("Models available", models, ", ".join(models[:8]) or "none")
+    add("Ollama", *ollama)
     add("Config files read", True, ", ".join(config.get("_sources") or []) or "none (defaults)")
     add("OpenCode setup", True, "found" if (user / ".config" / "opencode").is_dir() else "not found")
     add("Hermes setup", True, "found" if (user / ".hermes").is_dir() else "not found")

@@ -212,10 +212,13 @@ class CliTest(CliCase):
         code, output, _ = self.talos("--version")
         self.assertEqual((code, output.strip()), (0, "talos " + cli.__version__))
         model = self.model([])
-        code, output, _ = self.talos("doctor", model=model)
+        nobody = {"provider": dict(model.config()["provider"],      # this PC's own Ollama is not part of the test
+                                   ollama={"options": {"baseURL": "http://127.0.0.1:9/v1"}})}
+        code, output, _ = self.talos("doctor", model=model, extra=nobody)
         self.assertEqual(code, 0)
         self.assertIn("fake/script", output)
         self.assertNotIn("NO ", output)
+        self.assertIn("Ollama", output)
         code, output, _ = self.talos("parity")
         self.assertEqual(len(output.strip().splitlines()), 3)
         code, output, _ = self.talos("models", model=model)

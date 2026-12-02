@@ -111,3 +111,44 @@ class ConfigTest(Case):
             time.sleep(0.05)
         self.assertEqual(config.ollama_models(address), ["ollama/model-2"])
         self.assertEqual(len(calls), 2)
+
+    def test_ollama_check_says_why_no_local_model_is_seen(self):
+        # ASUS, 2026-12-02: Ollama 0.40.17 answered /api/version, but /api/tags never came on the office
+        # network (it asks ollama.com first), and Talos only said "start Ollama"
+        import time
+        self.addCleanup(setattr, config, "LIST_WAIT", config.LIST_WAIT)
+        config.LIST_WAIT = 0.5
+        listed = {"models": [{"name": "small:1b"}, {"name": "big:12b"}]}
+
+        def check(tags):
+            def reply(method, path, body, headers):
+                return (200, {"version": "0.40.17"}) if path == "/api/version" else tags()
+            server = self.http(reply)
+            self.addCleanup(config._TAGS.pop, server.url, None)
+            loaded = config.load(self.work, {"provider": {"ollama": {"options": {"baseURL": server.url + "/v1"}}}})
+            return config.ollama_check(loaded), loaded
+
+        (fine, found), loaded = check(lambda: (200, listed))
+        self.assertTrue(fine)
+        self.assertIn("2 model(s)", found)
+
+        (fine, found), loaded = check(lambda: time.sleep(3) or (200, listed))       # the list hangs
+        self.assertFalse(fine)
+        self.assertIn("OLLAMA_NO_CLOUD=1", found)
+        self.assertIn("0.40.17", found)
+
+        waits = iter([2.5, 0])                                                      # slow once (just started), then there
+        (fine, found), loaded = check(lambda: time.sleep(next(waits)) or (200, listed))
+        self.assertTrue(fine)
+        self.assertIn("2 model(s)", found)
+        self.assertIn("ollama/big:12b", config.list_models(loaded))                 # and the models are listed from now on
+
+        (fine, found), loaded = check(lambda: (200, {"models": []}))
+        self.assertTrue(fine)
+        self.assertIn("ollama pull", found)
+
+        nobody = config.load(self.work, {"provider": {"ollama": {"options": {"baseURL": "http://127.0.0.1:9/v1"}}}})
+        self.addCleanup(config._TAGS.pop, "http://127.0.0.1:9", None)
+        fine, found = config.ollama_check(nobody)
+        self.assertTrue(fine)                                                       # no Ollama is not a fault
+        self.assertIn("not running", found)
