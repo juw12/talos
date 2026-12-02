@@ -1,5 +1,31 @@
 # Versions
 
+## 0.2.3 (2 Dec 2026)
+
+`talos.exe` on a PC with no Python: a command written as `python ...` now runs.
+
+Added
+- In `talos.exe`, on a PC where no Python is on PATH, the commands `python` and `python3` start the
+  Python inside the exe. A model writes `python area.py` or `python -m unittest` whatever the PC has;
+  until now such a command ended with "not found" there. A Python that is installed stays in charge.
+  The Store shortcut that Windows calls `python.exe` on a PC with no Python is not taken for one.
+- `talos --python` also runs `-c "code"`, `-m module` (the standard library and the modules of the
+  working folder) and `-V`. What it cannot do it says in one line: there is no prompt and no `pip`.
+- `talos doctor` has a row **python in commands**: which Python a command starts. In the exe it runs
+  `python -c "print(6 * 7)"` through the shell and shows whether 42 came back.
+
+Checked
+- `talos.exe` 0.2.2 on a real PC (Windows 10 Pro, every folder with a Python taken off PATH):
+  `--version`, the demo (*Proof: checked*) and a script with standard modules. The build of this
+  version is started the same way on GitHub's machine, with the new row of `talos doctor`.
+
+Changed
+- README: the demo and the `Proof:` line are explained once, the part about the apps is shorter (the
+  detail is in `docs/checked.md`), and the picture of the app window is new: it now shows the Proof line.
+
+Project
+- 154 tests (0.2.2 had 150).
+
 ## 0.2.2 (2 Dec 2026)
 
 Talos on a busy PC: next to other Talos processes, and next to an Ollama that is slow to answer.

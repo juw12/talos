@@ -47,8 +47,8 @@ Undo: took the turn back, area.py exists now: False (1 change(s) restored)
 
 ![The Talos app window after the same run](docs/app.png)
 
-The app window, `python -m talos app` (picture taken at version 0.1.0). The site shows the same
-run: <https://juw12.github.io/talos/>
+The app window, `python -m talos app`, after the same run (version 0.2.3, Windows 10, scripted
+stand-in model). The site shows it too: <https://juw12.github.io/talos/>
 
 **Contents:** [Start](#start) · [Apps for Windows, Mac, Android and iPhone](#get-it-on-your-device) ·
 [What it does](#what-it-does) · [Your notes, projects and skills](#your-notes-projects-and-skills) ·
@@ -65,10 +65,11 @@ run: <https://juw12.github.io/talos/>
    No Python on a Windows PC: download
    [`talos.exe`](https://github.com/juw12/talos/releases/latest/download/talos.exe), Talos as one file
    with Python inside, and write `talos.exe` where this page writes `python -m talos`. It is not
-   code-signed; each build is started and runs the demo on a Windows machine of GitHub, with Python
-   taken off its PATH, before it is published, and no real PC has run it yet. A command that a model
-   writes as `python ...` still needs a Python on the PC.
-2. **See it work.** `python -m talos demo` (the run above, no model needed).
+   code-signed. Each build is started and runs the demo on a Windows machine of GitHub, with Python
+   taken off its PATH, before it is published; one real PC (Windows 10) has run it the same way
+   ([docs/checked.md](docs/checked.md)). A command that a model writes as `python ...` runs the Python
+   inside the exe when the PC has none: scripts, `-c` and `-m` with the standard library, no `pip`.
+2. **See it work.** `python -m talos demo`: the run at the top of this page.
 3. **Find your models.** `python -m talos doctor` shows which models and tools it found on your PC.
    With [Ollama](https://ollama.com) running, Talos finds its models by itself.
 4. **Give it a real task**, with one of:
@@ -81,32 +82,27 @@ run: <https://juw12.github.io/talos/>
 
 | You want | Do this |
 |---|---|
-| Try it now, no model needed | `python -m talos demo` |
 | The app window | `python -m talos install-shortcut`, then click **Talos**: on the Desktop or in the Start menu (Windows), in Launchpad or Spotlight (Mac, it is `Talos.app` in your own Applications folder), in the menu (Linux). Or just `python -m talos app` |
 | The terminal | `python -m talos` |
 | One task, then exit | `python -m talos run "make a script that renames my photos by date" --yes` |
 
 ## Get it on your device
 
-These apps are windows onto the Talos site and Talos Relay. They do not hold the agent: the agent
-is the Python program of [Start](#start), and that is the way to a first run. Use an app when you
-want Talos' chats on a phone, or the site in a window of its own.
+The agent is the Python program of [Start](#start). These apps are windows onto the Talos site and
+onto Talos Relay: Talos' chats on a phone, or the site in a window of its own.
 
 - **Windows:** [`Talos-Windows-Setup.exe`](https://github.com/juw12/talos/releases/download/desktop/Talos-Windows-Setup.exe) (no admin needed; if Windows says it protected your PC, choose *More info → Run anyway*), or without installing [`Talos-Windows-Portable.zip`](https://github.com/juw12/talos/releases/download/desktop/Talos-Windows-Portable.zip).
 - **Mac:** [`Talos-macOS-AppleSilicon.dmg`](https://github.com/juw12/talos/releases/download/desktop/Talos-macOS-AppleSilicon.dmg) (M1 and newer) or [`Talos-macOS-Intel.dmg`](https://github.com/juw12/talos/releases/download/desktop/Talos-macOS-Intel.dmg). The first time, macOS blocks it because it is not notarized: **System Settings → Privacy & Security → Open Anyway**.
-- **Android:** [`Talos-android.apk`](https://github.com/juw12/talos/releases/download/android/Talos-android.apk): open the file on the phone and allow your browser to install apps once. It opens Talos Relay: the Talos chats of your computers.
+- **Android:** [`Talos-android.apk`](https://github.com/juw12/talos/releases/download/android/Talos-android.apk): open the file on the phone and allow your browser to install apps once.
 - **iPhone:** open https://talos-relay.pages.dev/ in Safari, tap Share, then **Add to Home Screen**.
 
-The Windows and Mac apps open the Talos site in a window of its own, the Android app opens Talos Relay ([`desktop/`](desktop/README.md), [`android/`](android/README.md)); each changes with its page. Talos itself is the Python program (`python -m talos`, see [Start](#start)), not these apps. Each build is opened on GitHub's machines before it is published: on Windows and on a Mac the page loads, the app starts and can store data; on an Android emulator it installs, opens and stays up. They are not code-signed or notarised, and no real phone or PC has run them yet.
-
-The name: Talos was the bronze guard of Crete in Greek myth, a machine built to work without
-rest. Bronze is an alloy of two metals, as this is one tool made from two. (Not related to Talos
-Linux or Cisco Talos.)
+Each build is opened on GitHub's machines before it is published. None is code-signed or notarised,
+and no real phone or PC has run these apps yet. How they are built: [`desktop/`](desktop/README.md),
+[`android/`](android/README.md). What was checked: [docs/checked.md](docs/checked.md).
 
 ## What it does
 
-**Proof, which neither OpenCode nor Hermes Agent has.** Every run that changed files ends with one
-honest line (the `Proof:` line above), so you know whether the work was checked before you trust it.
+**Proof, which neither OpenCode nor Hermes Agent has:** the `Proof:` line at the end of the run above.
 
 **OpenCode's features** (37 features built in, 3 through a bridge, 2 missing): terminal chat,
 one-shot runs, the same tools (read, write, edit, patch, bash, grep, glob, web), plan and build
@@ -162,12 +158,13 @@ you chose, and only the parts the agent looks up.
 
 ## What was checked
 
-- The suite has 150 tests. CI runs them, the demo and the install on Windows, Linux and macOS, each
+- The suite has 154 tests. CI runs them, the demo and the install on Windows, Linux and macOS, each
   with Python 3.13 and 3.9 (six jobs), on every change; the badge at the top shows the last run.
 - The features table says for each feature which test covers it: [PARITY.md](PARITY.md).
 - Real runs, not only tests: a small free local model, a real job through OpenCode on a Mac, and a
   second model that read the Mac fixes and did not write them.
 - Each Windows, Mac and Android build is opened on GitHub's machines before it is published.
+  `talos.exe` was also run on one real PC.
 
 Every run, with its date and its numbers: [docs/checked.md](docs/checked.md).
 
@@ -184,7 +181,7 @@ Every run, with its date and its numbers: [docs/checked.md](docs/checked.md).
   for real work.
 - Missing: OpenCode's terminal themes and its IDE extension; Hermes' voice input and its
   reinforcement-learning tools. Listed in [PARITY.md](PARITY.md).
-- This is version 0.2.2 of a young project. Expect rough edges.
+- This is version 0.2.3 of a young project. Expect rough edges.
 
 The whole list, with what was measured: [docs/checked.md](docs/checked.md#what-is-not-checked-and-limits).
 
@@ -201,5 +198,9 @@ The whole list, with what was measured: [docs/checked.md](docs/checked.md#what-i
 | `desktop/`, `android/` | The Windows, Mac and Android apps and their build scripts |
 
 Versions: [CHANGELOG.md](CHANGELOG.md). A security hole: [SECURITY.md](SECURITY.md).
+
+The name: Talos was the bronze guard of Crete in Greek myth, a machine built to work without
+rest. Bronze is an alloy of two metals, as this is one tool made from two. (Not related to Talos
+Linux or Cisco Talos.)
 
 MIT licence. Made by Juwen Lie.

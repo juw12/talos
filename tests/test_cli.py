@@ -219,6 +219,7 @@ class CliTest(CliCase):
         self.assertIn("fake/script", output)
         self.assertNotIn("NO ", output)
         self.assertIn("Ollama", output)
+        self.assertIn("python in commands", output)
         code, output, _ = self.talos("parity")
         self.assertEqual(len(output.strip().splitlines()), 3)
         code, output, _ = self.talos("models", model=model)
@@ -342,3 +343,68 @@ class CliTest(CliCase):
         self.assertEqual(util.python_command(), [sys.executable])
         with mock.patch.object(sys, "frozen", True, create=True):
             self.assertEqual(util.python_command(), [sys.executable, "--python"])
+
+    def python(self, *arguments):
+        """Run `python -m talos --python ...` in the work folder. Returns (exit code, stdout, stderr)."""
+        environment = dict(os.environ, PYTHONPATH=str(ROOT), PYTHONIOENCODING="utf-8")
+        done = subprocess.run([PYTHON, "-m", "talos", "--python", *arguments], capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", env=environment, cwd=str(self.work), timeout=120)
+        return done.returncode, done.stdout.strip(), done.stderr.strip()
+
+    def test_python_runs_code_a_module_and_says_what_it_cannot(self):
+        """`talos --python` stands in for `python` in the exe: -c, -m and -V work, the rest says so."""
+        self.assertEqual(self.python("-c", "import sys; print(6 * 7, sys.argv)", "a"), (0, "42 ['-c', 'a']", ""))
+        self.assertEqual(self.python("-c", "raise SystemExit(5)")[0], 5)
+        (self.work / "data.json").write_text('{"b": 1}', encoding="utf-8")
+        self.assertEqual(self.python("-u", "-m", "json.tool", "--compact", "data.json"), (0, '{"b":1}', ""))
+        (self.work / "mine.py").write_text("import sys\nprint('my module', sys.argv[1:])\n", encoding="utf-8")
+        self.assertEqual(self.python("-m", "mine", "x"), (0, "my module ['x']", ""))   # a module of the work folder
+        self.assertEqual(self.python("-V"), (0, "Python " + sys.version.split()[0], ""))
+        code, output, error = self.python("-m", "no_such_package_here", "install")
+        self.assertEqual((code, output), (1, ""))
+        self.assertIn("No module named no_such_package_here. The Python inside Talos has the standard library only", error)
+        for arguments in ((), ("-i",), ("-c",)):
+            code, output, error = self.python(*arguments)
+            self.assertEqual((code, output, error), (2, "", cli.PYTHON_USAGE), arguments)
+
+    def test_python_stand_in_only_where_there_is_no_python(self):
+        """The exe on a PC with no Python: `python` and `python3` become commands that run the exe's own."""
+        folder = self.home / "python"
+        with mock.patch.dict(os.environ, {"PATH": os.pathsep.join(["first", str(folder), "last"])}):
+            with mock.patch.object(util, "real_python", return_value=None):
+                self.assertEqual(util.python_stand_in(r"C:\Program Files\talos.exe"), ["python", "python3"])
+            for name in ("python", "python3"):
+                self.assertEqual((folder / f"{name}.cmd").read_bytes(),
+                                 b'@"C:\\Program Files\\talos.exe" --python %*\r\n')
+            self.assertEqual(os.environ["PATH"].split(os.pathsep), [str(folder), "first", "last"])
+            with mock.patch.object(util, "real_python", side_effect=lambda name: "/usr/bin/python3" if name == "python3" else None):
+                self.assertEqual(util.python_stand_in("talos.exe"), ["python"])
+            self.assertEqual(sorted(path.name for path in folder.iterdir()), ["python.cmd"])   # python3 is real now
+        with mock.patch.dict(os.environ, {"PATH": "first"}), mock.patch.object(util, "real_python", return_value="/usr/bin/python"):
+            self.assertEqual(util.python_stand_in("talos.exe", self.home / "none"), [])
+            self.assertEqual(os.environ["PATH"], "first")
+            self.assertFalse((self.home / "none").exists())
+
+    @unittest.skipUnless(os.name == "nt", "the stand-in is for the Windows exe")
+    def test_a_command_written_as_python_reaches_the_stand_in(self):
+        """The whole way on Windows: the shell finds python.cmd, python.cmd starts 'the exe' with --python.
+        The exe here is a .cmd that starts this Python's Talos, in a folder with a space in its name."""
+        from talos import backends
+        exe = self.home / "program files" / "talos.cmd"
+        exe.parent.mkdir()
+        exe.write_text(f'@"{PYTHON}" -m talos %*\r\n', encoding="utf-8")
+        (self.work / "area.py").write_text("import sys\nprint('area ok', sys.argv[1:])\n", encoding="utf-8")
+        with mock.patch.dict(os.environ, {"PYTHONPATH": str(ROOT), "PYTHONIOENCODING": "utf-8"}):
+            with mock.patch.object(util, "real_python", return_value=None):
+                util.python_stand_in(str(exe))
+            local = backends.Local()
+            self.assertEqual(local.run("python area.py one two", str(self.work), 120), (0, "area ok ['one', 'two']\n"))
+            self.assertEqual(local.run('python3 -c "print(6 * 7)"', str(self.work), 120), (0, "42\n"))
+            self.assertEqual(local.run("python -m no_such_package_here", str(self.work), 120)[0], 1)
+
+    def test_doctor_says_what_python_in_a_command_starts(self):
+        with mock.patch.object(util, "real_python", side_effect=lambda name: "/usr/bin/python3" if name == "python3" else None):
+            self.assertEqual(cli.python_in_commands({}), (True, "/usr/bin/python3"))
+        with mock.patch.object(util, "real_python", return_value=None):
+            ok, detail = cli.python_in_commands({})
+            self.assertEqual((ok, detail[:22]), (False, "no `python` on PATH: a"))

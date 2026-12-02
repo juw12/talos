@@ -75,6 +75,22 @@ def out(text=""):
 
 # ---------------------------------------------------------------- doctor
 
+def python_in_commands(config: dict) -> tuple:
+    """What a command written as `python ...` starts on this PC: (it works, which one)."""
+    stand_in = util.home() / "python" / "python.cmd"
+    if getattr(sys, "frozen", False) and stand_in.is_file() and os.path.normcase(shutil.which("python") or "") == os.path.normcase(str(stand_in)):
+        from . import backends
+        code, output = backends.make(config.get("backend")).run('python -c "print(6 * 7)"', str(util.home()), 60)
+        if code == 0 and output.strip() == "42":
+            return True, "the Python inside talos.exe (standard library only, no pip)"
+        return False, "the Python inside talos.exe did not start: " + (output.strip()[:200] or f"exit {code}")
+    for name in util.PYTHON_NAMES:
+        found = util.real_python(name)
+        if found:
+            return True, found
+    return False, "no `python` on PATH: a command written as `python ...` will not start"
+
+
 def doctor_rows(config: dict) -> list:
     """What Talos found on this PC: [{name, ok, detail}]."""
     user, rows = util.user_home(), []
@@ -83,6 +99,7 @@ def doctor_rows(config: dict) -> list:
         rows.append({"name": name, "ok": bool(ok), "detail": str(detail)})
 
     add("Python", sys.version_info >= (3, 9), sys.version.split()[0])
+    add("python in commands", *python_in_commands(config))
     ollama = config_module.ollama_check(config)      # first: it waits longer for the list the rows below show
     model = config_module.pick_default_model(config)
     add("Model", model, model or "none: start Ollama, or set \"model\" in " + str(util.home() / "talos.json"))
@@ -520,16 +537,45 @@ def edit_user_config(change) -> Path:
     return path
 
 
+PYTHON_USAGE = ("talos --python runs Python the way `python` does: a script (script.py ...), code (-c \"...\") or a "
+                "module of the standard library (-m name ...). It has no prompt of its own and no pip.")
+
+
 def run_script(arguments) -> int:
-    """`talos --python script.py ...`: run a Python script the way `python script.py` does. The one-file exe
-    starts the scripts of a run this way, because a PC that has only talos.exe has no python.exe."""
+    """`talos --python script.py ...`: run a Python script the way `python script.py` does; also `-c code`,
+    `-m module` and `-V`. The one-file exe starts the scripts of a run this way, because a PC that has only
+    talos.exe has no python.exe, and the commands `python` and `python3` lead here (util.python_stand_in)."""
     import runpy
     import traceback
-    script = os.path.abspath(arguments[0])
-    sys.argv = [script, *arguments[1:]]
-    sys.path.insert(0, os.path.dirname(script))
+    arguments = list(arguments)
+    while arguments and arguments[0] in ("-u", "-B", "-E", "-s", "-I", "-q"):     # they change nothing here
+        arguments.pop(0)
+    first = arguments[0] if arguments else ""
+    if first in ("-V", "--version"):
+        print("Python " + sys.version.split()[0])
+        return 0
+    if not first or (first in ("-c", "-m") and len(arguments) < 2) or (first.startswith("-") and first not in ("-c", "-m")):
+        print(PYTHON_USAGE, file=sys.stderr)
+        return 2
     try:
-        runpy.run_path(script, run_name="__main__")
+        if first == "-c":
+            sys.argv = ["-c", *arguments[2:]]
+            sys.path.insert(0, "")
+            exec(compile(arguments[1], "<string>", "exec"), {"__name__": "__main__"})
+        elif first == "-m":
+            import importlib.util
+            sys.argv = [arguments[1], *arguments[2:]]
+            sys.path.insert(0, os.getcwd())
+            if importlib.util.find_spec(arguments[1].split(".")[0]) is None:
+                print(f"No module named {arguments[1]}. The Python inside Talos has the standard library only; "
+                      "install Python to use other packages.", file=sys.stderr)
+                return 1
+            runpy.run_module(arguments[1], run_name="__main__", alter_sys=True)
+        else:
+            script = os.path.abspath(first)
+            sys.argv = [script, *arguments[1:]]
+            sys.path.insert(0, os.path.dirname(script))
+            runpy.run_path(script, run_name="__main__")
     except SystemExit as stop:
         if stop.code is None or isinstance(stop.code, int):
             return stop.code or 0
@@ -553,8 +599,10 @@ def main(argv=None) -> int:
             except (ValueError, OSError):
                 pass
     arguments = sys.argv[1:] if argv is None else list(argv)
-    if arguments[:1] == ["--python"] and len(arguments) > 1:
+    if arguments[:1] == ["--python"]:
         return run_script(arguments[1:])
+    if getattr(sys, "frozen", False) and os.name == "nt":
+        util.python_stand_in(sys.executable)
     parser = argparse.ArgumentParser(prog="talos", description="One agent that does what OpenCode and "
                                      "Hermes do, on any model, and proves its own work.")
     parser.add_argument("--version", action="version", version=f"talos {__version__}")

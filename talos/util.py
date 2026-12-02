@@ -33,6 +33,42 @@ def python_command() -> list:
     return [sys.executable]
 
 
+PYTHON_NAMES = ("python", "python3")
+
+
+def real_python(name: str = "python"):
+    """Full path of a Python on PATH that really runs, or None. Windows keeps a `python.exe` in its
+    WindowsApps folder on a PC that has no Python: it only opens the Store, so it is started once to see."""
+    found = shutil.which(name)
+    if found and os.name == "nt" and "windowsapps" in found.lower():
+        import subprocess
+        try:
+            works = subprocess.run([found, "-c", "print(1)"], capture_output=True, timeout=20).returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            works = False
+        return found if works else None
+    return found
+
+
+def python_stand_in(executable: str, folder=None) -> list:
+    """The one-file exe on a Windows PC with no Python: put `python` and `python3` commands on PATH that run
+    the exe's own Python (`talos.exe --python ...`), so a command a model writes as `python script.py` works.
+    A real Python on PATH is left in charge. Returns the names it stands in for."""
+    names = [name for name in PYTHON_NAMES if not real_python(name)]
+    if not names:
+        return []
+    folder = Path(folder or home() / "python")
+    folder.mkdir(parents=True, exist_ok=True)
+    for name in names:
+        write_text(folder / f"{name}.cmd", f'@"{executable}" --python %*\r\n')
+    for name in PYTHON_NAMES:
+        if name not in names:
+            (folder / f"{name}.cmd").unlink(missing_ok=True)       # a Python was installed since the last start
+    paths = [part for part in os.environ.get("PATH", "").split(os.pathsep) if part and part != str(folder)]
+    os.environ["PATH"] = os.pathsep.join([str(folder), *paths])
+    return names
+
+
 def install_folders() -> list:
     """Where command-line tools put themselves. An app opened from the Desktop, the Dock or a
     scheduled job does not get the PATH a terminal has, so PATH alone misses them."""

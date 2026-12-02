@@ -49,6 +49,18 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
           dist\talos.exe --python packaging\stdlib_check.py one two
           if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: A command written as python reaches the Python inside the exe
+        # doctor runs `python -c "print(6 * 7)"` through the shell, the way a run does, and wants 42 back
+        run: |
+          $env:PATH = ($env:PATH -split ";" | Where-Object { $_ -and -not (Test-Path (Join-Path $_ "python.exe")) }) -join ";"
+          $env:TALOS_HOME = Join-Path $env:RUNNER_TEMP "talos-home"
+          $rows = dist\talos.exe doctor
+          $rows
+          if (-not ($rows -match "^ok\s+python in commands\s+the Python inside talos.exe")) { exit 1 }
+          & (Join-Path $env:TALOS_HOME "python\python.cmd") packaging\stdlib_check.py three
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          & (Join-Path $env:TALOS_HOME "python\python3.cmd") -m unittest --help | Select-Object -First 1
+          if ($LASTEXITCODE -ne 0) { exit 1 }
       - uses: actions/upload-artifact@v7
         with:
           name: talos-exe
