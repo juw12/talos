@@ -15,6 +15,8 @@ Added
 - `talos run --events`: each step as one line of JSON, for a phone page or an editor.
 - `talos auth login openrouter`: sign in through the browser, no key to copy.
 - The site, <https://juw12.github.io/talos/>, held to the program by a test.
+- `talos.exe`: Talos for Windows as one file with Python inside, attached to the release. It is started
+  and runs the demo on GitHub's Windows machine before it is attached.
 
 Fixed
 - Proof: a check that starts with `cd` is counted as a check.

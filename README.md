@@ -62,6 +62,11 @@ run: <https://juw12.github.io/talos/>
    the folder as a zip from GitHub's green **Code** button). Or
    install it as a command: `pip install git+https://github.com/juw12/talos`, then write `talos`
    where this page writes `python -m talos`.
+   No Python on a Windows PC: download
+   [`talos.exe`](https://github.com/juw12/talos/releases/latest/download/talos.exe), Talos as one file
+   with Python inside, and write `talos.exe` where this page writes `python -m talos`. It is not
+   code-signed; each build is started and runs the demo on a Windows machine of GitHub before it
+   is published, and no real PC has run it yet.
 2. **See it work.** `python -m talos demo` (the run above, no model needed).
 3. **Find your models.** `python -m talos doctor` shows which models and tools it found on your PC.
    With [Ollama](https://ollama.com) running, Talos finds its models by itself.
