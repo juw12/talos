@@ -106,7 +106,8 @@ class Result:
         proof = self.proof
         if proof["level"] == "nothing changed":
             return ""
-        evidence = "; ".join(f"`{item['command'][:70]}` exit {item['exit']}" for item in proof["evidence"][-3:])
+        evidence = "; ".join(f"`{util.shown_command(item['command'])}` exit {item['exit']}"
+                             for item in proof["evidence"][-3:])
         return f"Proof: {proof['level']} ({len(proof['files'])} file(s) changed" + (
             f"; {evidence})" if evidence else ")")
 

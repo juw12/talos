@@ -3,7 +3,7 @@
 The short form is in the [README](../README.md#what-was-checked). This page keeps every run with its
 date and its numbers. The number of tests grew with the program: 80 on 21 Nov 2026, 93 on 22 Nov 2026,
 143 in version 0.2.0, 145 in version 0.2.1, 150 in version 0.2.2,
-154 in version 0.2.3, 156 in version 0.2.4. The README's number is held to the real one by `tests/test_readme.py`.
+154 in version 0.2.3, 156 in version 0.2.4, 157 in version 0.2.5. The README's number is held to the real one by `tests/test_readme.py`.
 
 ## What was checked
 
@@ -50,6 +50,14 @@ date and its numbers. The number of tests grew with the program: 80 on 21 Nov 20
   *Proof: checked*, a script with standard modules in 1.1 s. Not covered by that run: Python is
   installed on that PC, only off PATH; the file came through `curl`, so the SmartScreen question that
   follows a download in a browser and a double-click was not seen; no real model was used.
+- 2 Dec 2026, `talos.exe` 0.2.3 on the same PC, this time with an empty data folder: `--version`,
+  `doctor` (row **python in commands**: the Python inside talos.exe, also with the Store shortcut that
+  Windows calls `python.exe` on PATH), a script, `-c` and `-m` worked. The demo ended with
+  `KeyError: 'build'`: the OpenCode config on that PC turns the `build` agent off. The run of 0.2.2 had
+  passed because that PC's own Talos config turned it back on. Fixed in 0.2.4, with two tests.
+- 2 Dec 2026, `talos.exe` 0.2.4 on the same PC, empty data folder, the same OpenCode config: the demo
+  ends with *Proof: checked* (3.2 s; 8.0 s with the Store shortcut on PATH), its two checks run as
+  `talos.exe --python area.py`, and the other steps are as before. The same limits apply.
 
 ## What is not checked, and limits
 
