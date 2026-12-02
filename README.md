@@ -156,7 +156,7 @@ you chose, and only the parts the agent looks up.
 
 ## What was checked
 
-- The suite has 142 tests. CI runs them, the demo and the install on Windows, Linux and macOS, each
+- The suite has 143 tests. CI runs them, the demo and the install on Windows, Linux and macOS, each
   with Python 3.13 and 3.9 (six jobs), on every change; the badge at the top shows the last run.
 - The features table says for each feature which test covers it: [PARITY.md](PARITY.md).
 - Real runs, not only tests: a small free local model, a real job through OpenCode on a Mac, and a

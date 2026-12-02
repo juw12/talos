@@ -23,11 +23,12 @@ Fixed
 - The first run on a Mac: HTTPS on a python.org Python, a User-Agent on model calls, readable errors,
   engines found off PATH and run in the project folder, `Talos.app`.
 - The app stays quick while the model is busy, and a second double-click reuses the running app.
+- `talos run --json` on Windows: a sign outside the code page (such as ≤) no longer ends the run.
 
 Project
 - Third-party GitHub Actions are pinned to commits and the CI token is read-only by default.
 - `SECURITY.md`, this file, and a README whose numbers are held by `tests/test_readme.py`.
-- 142 tests (0.1.0 had 80).
+- 143 tests (0.1.0 had 80).
 
 ## 0.1.0 (21 Nov 2026)
 
