@@ -1,0 +1,83 @@
+# What was checked, and what was not
+
+The short form is in the [README](../README.md#what-was-checked). This page keeps every run with its
+date and its numbers. The number of tests grew with the program: 80 on 21 Nov 2026, 93 on 22 Nov 2026,
+142 in version 0.2.0. The README's number is held to the real one by `tests/test_readme.py`.
+
+## What was checked
+
+- 21 Nov 2026: the 80 tests of that day passed on the PC where Talos was written (Windows, Python 3.13), in about 4 minutes.
+- 22 Nov 2026: on a Mac (macOS, Intel) all 93 tests of that day pass with Python 3.14 and with Python 3.9, in about a
+  minute. Two are for Windows only and are skipped there; one more needs Python 3.10.
+- The first run on that Mac found five faults, all fixed and each with a test: every HTTPS call
+  failed on a fresh python.org Python (it ships no certificates; Talos now loads the system's
+  list and still checks every certificate); model calls named no program, so the Cloudflare in
+  front of a provider answered 403; such an error was shown as a page of HTML; OpenCode and
+  Claude Code were installed but not found, because they are not on the PATH an app gets; and
+  a job handed to OpenCode was done in the folder Talos was started in, not the project folder.
+- A real job through the engines bridge on that Mac: `talos engine opencode` had OpenCode write
+  and run a FizzBuzz file in the project folder, and gave its answer back, in 16 seconds.
+- The app's page opens on the Mac (looked at in Chrome), and `install-shortcut` makes a
+  `Talos.app` that macOS accepts, with the logo; its launcher was started and Talos answered.
+  The window itself was not clicked through there. On a Mac the app gets its own window with
+  Chrome, Edge, Chromium or Brave; with Safari only, it opens as a tab.
+- That commit was read by a second model (OpenCode, `deepseek-v4.1-flash-free`) that did not
+  write it. It found no weakening of the certificate check and asked for four fixes, which are
+  in: a redirect from http to https, an unbounded error page, two forms of colour code.
+- A real run on a free local model (Ollama `gemma3:1b`, 4096-token window, no tool calling):
+  asked for a file `hello.py` that prints 12*12. The model first only showed the code; Talos
+  asked it to act; the file was created with the right content. The model did not run the file,
+  and Talos reported the result as *unverified*, which is correct.
+- On a PC kept busy by other programs, the app's own pages answered in 0.2 s while the model
+  was working (13 to 19 s before the fix), and a second double-click on the shortcut reused
+  the running app instead of starting another copy.
+- The app window opens from the Desktop shortcut on Windows 10 with its own taskbar button and
+  the Talos logo (checked by reading the window's icon back and looking at the taskbar).
+- CI runs the tests, the demo and the install on Windows, Linux and macOS, each with Python 3.13
+  and 3.9: six jobs. On 22 Nov 2026 all six passed. Linux with Python 3.9 runs on Ubuntu 24.04,
+  the last of GitHub's Linux images that offers that Python; the other Linux job runs on the newest.
+
+## What is not checked, and limits
+
+- The chat gateways (Telegram, Discord, Slack and others) were tested only against local fake
+  servers, never against the real services. Email and IRC are untested.
+- Docker and SSH backends are tested with stand-in programs, not real containers or hosts.
+- The engines bridge has run a real job with OpenCode (on a Mac). Hermes, Claude Code, Codex and
+  Gemini were only tested with a stand-in program.
+- The free AI (`glow/...`) depends on services that count requests per network and change their
+  limits without notice. Measured on 25 Nov 2026 from an office network: OVHcloud (the only one
+  with DeepSeek and Qwen, so `glow/deepseek` and `glow/qwen`) answered once and then refused for
+  36 days; LLM7 answered once or twice and then refused for up to a day; Pollinations answered
+  once every 45 seconds. So `glow/auto` was in practice one small model (gpt-oss-20b), slowly:
+  a real task of three steps (write a file, run it, answer) was done right and took 5 minutes
+  before Talos learned to pace its requests; two answers in a row then came 46 s apart.
+- Talos Relay was used in a real browser at phone size (Edge, 390 x 844) against a local relay:
+  new chat, chat list, an answer with a table, a permission question, a second computer added by
+  its code, All chats. It was not used on a real phone, and never on iOS. Sign-in start on macOS
+  and Linux is tested only by the files it writes. The mode for the local Wi-Fi without the relay
+  (`relay mode local`) is tested on one computer only: a phone asking through the relay inside
+  Talos, the page's own cipher against the cipher of Node, and the page in Edge at phone size
+  over plain http, where the browser has no cipher (chat list, an answer with a table, a new
+  prompt). No real phone on a real Wi-Fi has used it, the address changes when the router gives the computer another one, and the 4-digit
+  code and a second computer on the same page need the relay on the internet. It has no desktop
+  app of its own (Vector Relay has one; on a PC, open the page in a browser). The Android app is checked only on an emulator: it installs, opens and stays up. A
+  photo travels slowly: the
+  lock is plain Python, about 150 KB a second on the PC where it was measured, and the model
+  must be one that reads pictures.
+- The model picker and **This phone (no computer)** were used in Edge at phone size (390 x 844,
+  headless) on 2026-11-26: the list of a computer's models, a prompt answered by a real free model
+  with no computer (5 s; the first service said 429 and the next one answered), the key dialog, a
+  computer that hands out no key, and a real OpenRouter key (12 free models listed; the prompt
+  itself was refused because the free requests of that day were used up, and the page said so).
+  Groq and Cerebras were not tried with a key. Not used on a real phone, and never on iOS.
+- More free AI with a key of your own (`python -m talos auth set <provider> <key>`): `groq`,
+  `google`, `mistral`, `cerebras`, `nvidia`, `sambanova`, `github` and `openrouter` are known by
+  name. Only OpenRouter was run for real. Their free limits change; a company network can block
+  some of them.
+- Free models of OpenCode Zen answer only inside OpenCode. With such a model picked, Talos says
+  so in one line and names the agents installed on the computer that can take the job.
+- A very small model (1 GB) follows instructions poorly. In two real runs it created the file
+  once and wrote a broken tool call once. Use a 7 GB+ local model or a paid model for real work.
+- Missing: OpenCode's terminal themes and its IDE extension; Hermes' voice input and its
+  reinforcement-learning tools. Listed in [PARITY.md](../PARITY.md).
+- Version 0.1.0 was made in one long session; 0.2.0 is eleven days of fixes and additions on top ([CHANGELOG](../CHANGELOG.md)). Expect rough edges.
