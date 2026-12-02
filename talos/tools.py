@@ -595,7 +595,7 @@ def execute_code(ctx, code, timeout=120):
     try:
         env = dict(os.environ, PYTHONIOENCODING="utf-8")
         exit_code, output = backends.run_argv(
-            [sys.executable, script.name], str(ctx.cwd), int(timeout or 120), ctx.abort, env)
+            [*util.python_command(), script.name], str(ctx.cwd), int(timeout or 120), ctx.abort, env)
     finally:
         server.shutdown()
         server.server_close()

@@ -421,13 +421,14 @@ def command_demo(args, config, store):
     """Show a whole run with a scripted stand-in model: no model, key or network needed."""
     from . import fake
     folder = Path(tempfile.mkdtemp(prefix="talos-demo-"))
+    python = " ".join(f'"{part}"' if os.sep in part else part for part in util.python_command())
     script = [
         fake.call("write", filePath="area.py",
                   content="import math\n\ndef circle_area(radius):\n    return math.pi * radius\n\n"
                           "assert round(circle_area(2), 2) == 12.57, circle_area(2)\nprint('area ok')\n"),
-        fake.call("bash", command=f'"{sys.executable}" area.py'),
+        fake.call("bash", command=f"{python} area.py"),
         fake.call("edit", filePath="area.py", oldString="math.pi * radius", newString="math.pi * radius ** 2"),
-        fake.call("bash", command=f'"{sys.executable}" area.py'),
+        fake.call("bash", command=f"{python} area.py"),
         fake.say("area.py now computes the area correctly. The first run failed its own check "
                  "(it returned 6.28), I fixed the formula, and the second run printed 'area ok'."),
     ]
@@ -517,6 +518,27 @@ def edit_user_config(change) -> Path:
     return path
 
 
+def run_script(arguments) -> int:
+    """`talos --python script.py ...`: run a Python script the way `python script.py` does. The one-file exe
+    starts the scripts of a run this way, because a PC that has only talos.exe has no python.exe."""
+    import runpy
+    import traceback
+    script = os.path.abspath(arguments[0])
+    sys.argv = [script, *arguments[1:]]
+    sys.path.insert(0, os.path.dirname(script))
+    try:
+        runpy.run_path(script, run_name="__main__")
+    except SystemExit as stop:
+        if stop.code is None or isinstance(stop.code, int):
+            return stop.code or 0
+        print(stop.code, file=sys.stderr)
+        return 1
+    except Exception:
+        traceback.print_exc()
+        return 1
+    return 0
+
+
 def main(argv=None) -> int:
     if sys.stdout is None or sys.stderr is None:        # started without a console (pythonw)
         log = open(util.home() / "app.log", "a", encoding="utf-8")
@@ -528,6 +550,9 @@ def main(argv=None) -> int:
                 stream.reconfigure(encoding="utf-8", errors="replace")
             except (ValueError, OSError):
                 pass
+    arguments = sys.argv[1:] if argv is None else list(argv)
+    if arguments[:1] == ["--python"] and len(arguments) > 1:
+        return run_script(arguments[1:])
     parser = argparse.ArgumentParser(prog="talos", description="One agent that does what OpenCode and "
                                      "Hermes do, on any model, and proves its own work.")
     parser.add_argument("--version", action="version", version=f"talos {__version__}")

@@ -6,7 +6,6 @@ model can work as an agent on this PC, not how well it chats.
 from __future__ import annotations
 
 import shutil
-import sys
 import tempfile
 import time
 from pathlib import Path
@@ -27,7 +26,7 @@ def _file(folder: Path, text: str) -> bool:
 
 
 def _fix(folder: Path, text: str) -> bool:
-    code, _ = backends.run_argv([sys.executable, "test_calc.py"], str(folder), 60)
+    code, _ = backends.run_argv([*util.python_command(), "test_calc.py"], str(folder), 60)
     return code == 0
 
 
