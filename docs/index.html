@@ -58,7 +58,7 @@ footer{margin-top:3rem;padding-top:1rem;border-top:1px solid var(--line);color:v
 <main>
 <div class="brand">
 <img src="talos.png" alt="Talos logo" width="68" height="68">
-<div><h1>Talos</h1><small>version <span id="version">0.2.6</span>, MIT licence</small></div>
+<div><h1>Talos</h1><small>version <span id="version">0.2.7</span>, MIT licence</small></div>
 </div>
 
 <p class="lead">One AI agent for your computer that does what OpenCode and Hermes Agent do, in one place,
@@ -108,7 +108,7 @@ compares it with this block, so the page cannot say something the program does n
 
 <figure>
 <img src="app.png" alt="The Talos app window showing the same run: the task, the four tool calls, the answer and the Proof line" width="1860" height="840">
-<figcaption>The same scripted run in the app window (version 0.2.3, Windows 10, 2 Dec 2026).</figcaption>
+<figcaption>The same scripted run in the app window (Windows 10).</figcaption>
 </figure>
 
 <h2>What it does</h2>
@@ -133,7 +133,7 @@ compares it with this block, so the page cannot say something the program does n
 
 <h2>What was checked</h2>
 <ul>
-<li><span id="tests">161</span> tests. They run on Windows, macOS and Linux, with Python 3.9 and 3.13, on every change. The results are public under <a href="https://github.com/juw12/talos/actions/workflows/ci.yml">Test runs</a>.</li>
+<li><span id="tests">163</span> tests. They run on Windows, macOS and Linux, with Python 3.9 and 3.13, on every change. The results are public under <a href="https://github.com/juw12/talos/actions/workflows/ci.yml">Test runs</a>.</li>
 <li>A real job on a Mac through the OpenCode bridge, and a real run on a small free local model (Ollama <code>gemma3:1b</code>).</li>
 <li>The app window on Windows 10 and on macOS.</li>
 </ul>
@@ -142,10 +142,10 @@ compares it with this block, so the page cannot say something the program does n
 <ul>
 <li>The chat gateways (Telegram, Discord, Slack and others) were tested only against local fake servers, never against the real services. Email and IRC are untested.</li>
 <li>Docker and SSH backends are tested with stand-in programs, not real containers or hosts.</li>
-<li>A very small model (1 GB) follows instructions poorly. Use a 7 GB or larger local model, or a paid model, for real work.</li>
-<li>This is version 0.2.6 of a young project. Expect rough edges.</li>
+<li>Small local models are slow and uneven: on one task qwen2.5:3b (2 GB) took 5 minutes and gemma3:12b (8 GB) 9 minutes on a laptop's processor. <code>talos tune</code> measures yours.</li>
+<li>This is version 0.2.7 of a young project. Expect rough edges.</li>
 </ul>
-<p class="note">The full list is in the <a href="https://github.com/juw12/talos#what-is-not-checked-and-limits">README</a>.</p>
+<p class="note">The full list is in the <a href="https://github.com/juw12/talos#limits">README</a>.</p>
 
 <footer>
 The name: Talos was the bronze guard of Crete in Greek myth, a machine built to work without rest. Not related

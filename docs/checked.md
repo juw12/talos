@@ -3,7 +3,7 @@
 The short form is in the [README](../README.md#what-was-checked). This page keeps every run with its
 date and its numbers. The number of tests grew with the program: 80 on 21 Nov 2026, 93 on 22 Nov 2026,
 143 in version 0.2.0, 145 in version 0.2.1, 150 in version 0.2.2,
-154 in version 0.2.3, 156 in version 0.2.4, 157 in version 0.2.5. The README's number is held to the real one by `tests/test_readme.py`.
+154 in version 0.2.3, 156 in version 0.2.4, 157 in version 0.2.5, 161 in version 0.2.6, 163 in version 0.2.7. The README's number is held to the real one by `tests/test_readme.py`.
 
 ## What was checked
 
@@ -63,6 +63,39 @@ date and its numbers. The number of tests grew with the program: 80 on 21 Nov 20
   Store shortcut on PATH; the file was saved as `talos_025.exe` for the run), so the line names what
   ran. The other steps are as before, and the same limits apply.
 
+- 2 Dec 2026, the lines of the README's Start on that PC (Windows 10, version 0.2.6):
+  `git clone https://github.com/juw12/talos; cd talos; python -m talos demo` in Windows PowerShell 5.1
+  got the code and ended with *Proof: checked* (9 s); the same line with `&&` did the same in cmd.exe
+  (6 s) and is refused by PowerShell 5.1 (*The token '&&' is not a valid statement separator*).
+  `talos.exe` 0.2.6, downloaded from the release: `talos.exe demo` is not found by PowerShell,
+  `.\talos.exe demo` works there and in cmd.exe; `demo` (7 s) and `doctor` (9 s) passed.
+- 2 Dec 2026, a real task on the free model with no account, same PC, an office network, an empty
+  data folder: `-m glow/auto run "make a file hello.py that prints 12*12, run it, and tell me what it
+  printed" --yes` wrote the file, ran it, answered 144 and ended with *Proof: checked*, in 121 s with
+  Python and in 115 s with `talos.exe` 0.2.6. Two of the three model answers waited about 45 s for a
+  free service. Python was on PATH for the run of `talos.exe`. With that PC's own data folder (83
+  skills, notes) the same line was refused after 23 s: the other services were busy or refused, and the last
+  one said the prompt was over its 16,000 characters. Talos said so and named another way.
+- 2 Dec 2026, the same task on two local models of Ollama, same PC, empty data folder, processor
+  only, other work running: `-m ollama/qwen2.5:3b` (1.9 GB) wrote the file, ran it and ended with
+  *Proof: checked* in 296 s. `-m ollama/gemma3:12b` (8.2 GB) wrote its tool calls in a form Talos
+  does not read (`write(filePath="hello.py", content=...)` in a code block), was asked once to use
+  its tools, wrote the same again, and the run ended after 248 s with no file. One run each.
+- 2 Dec 2026, version 0.2.7, which reads such a call: the same task with `-m ollama/gemma3:12b` on
+  the same PC wrote the file, ran it, answered 144 and ended with
+  *Proof: checked (1 file(s) changed; `python hello.py` exit 0)*, in 542 s. One run, with other work
+  running on the PC.
+- 2 Dec 2026, the one line of [install.md](install.md) for a Windows PC with no Python, in Windows
+  PowerShell 5.1 on that PC: `curl.exe -LO https://github.com/juw12/talos/releases/latest/download/talos.exe; .\talos.exe demo`
+  downloaded the 13 MB file (version 0.2.6) and ended with
+  *Proof: checked (1 file(s) changed; `talos --python area.py` exit 0)*, 19 s in all. On that office
+  network `curl.exe` also needed the address of the proxy (`-x`); without it the download was reset.
+  Python was on PATH for the run.
+- 2 Dec 2026, no git: `python -m pip install https://github.com/juw12/talos/archive/main.zip` into
+  a fresh virtual environment on that PC, then `python -m talos demo`: *Proof: checked*.
+- The picture of the app window in the README and on the site (`docs/app.png`) was taken on 2 Dec 2026
+  from version 0.2.6 on Windows 10, after the scripted run of the demo.
+
 ## What is not checked, and limits
 
 - The chat gateways (Telegram, Discord, Slack and others) were tested only against local fake
@@ -77,6 +110,8 @@ date and its numbers. The number of tests grew with the program: 80 on 21 Nov 20
   once every 45 seconds. So `glow/auto` was in practice one small model (gpt-oss-20b), slowly:
   a real task of three steps (write a file, run it, answer) was done right and took 5 minutes
   before Talos learned to pace its requests; two answers in a row then came 46 s apart.
+  On 2 Dec 2026 the same kind of task took 2 minutes, and the prompt of a PC with many skills was
+  too long for the one service that had room (the run is in the list above).
 - Talos Relay was used in a real browser at phone size (Edge, 390 x 844) against a local relay:
   new chat, chat list, an answer with a table, a permission question, a second computer added by
   its code, All chats. It was not used on a real phone, and never on iOS. Sign-in start on macOS
@@ -105,7 +140,13 @@ date and its numbers. The number of tests grew with the program: 80 on 21 Nov 20
 - `talos.exe` is not code-signed. The Python inside it has the standard library only: a command
   such as `pip install` or `python -m pytest` needs a Python installed on the PC.
 - A very small model (1 GB) follows instructions poorly. In two real runs it created the file
-  once and wrote a broken tool call once. Use a 7 GB+ local model or a paid model for real work.
+  once and wrote a broken tool call once. Size alone does not say which model works: on 2 Dec 2026
+  qwen2.5:3b (2 GB) did a task that gemma3:12b (8 GB) did only from version 0.2.7 on, and more
+  slowly (the runs are in the list above).
+  `python -m talos tune` measures the models of a PC.
+- No run with a real key of OpenAI, Anthropic or Google is on this page. The real runs used local
+  models, the free services, OpenRouter (the list of models; the prompt was refused that day) and
+  one company gateway that speaks OpenAI's protocol.
 - Missing: OpenCode's terminal themes and its IDE extension; Hermes' voice input and its
   reinforcement-learning tools. Listed in [PARITY.md](../PARITY.md).
 - Version 0.1.0 was made in one long session; 0.2.0 is eleven days of fixes and additions on top ([CHANGELOG](../CHANGELOG.md)). Expect rough edges.

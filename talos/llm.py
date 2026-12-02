@@ -7,6 +7,7 @@ sees the difference.
 """
 from __future__ import annotations
 
+import ast
 import json
 import re
 import time
@@ -23,6 +24,11 @@ TOOL_BLOCK = re.compile(
     r"<tool(?:_call)?>\s*(\{.*?\})\s*</tool(?:_call)?>"
     r"|```(?:tool\w*|json)?[ \t]*\n\s*(?:<tool(?:_call)?>\s*)?(\{\s*\"name\"\s*:.*?\})\s*"
     r"(?:</tool(?:_call)?>\s*)?```", re.S)
+# gemma3:12b on the ASUS, 2026-12-02: the call came the way a program calls a function,
+# ```tool\nwrite(filePath="hello.py", content="print(12*12)")\n```, twice, and the run ended with nothing
+# written. Only a fence labelled 'tool' is read like this: a ```python fence is code to show.
+CALL_FENCE = re.compile(r"```tool\w*[ \t]*\n(.*?)```", re.S)
+JSON_WORDS = {"true": True, "false": False, "null": None}
 
 TEXT_TOOL_GUIDE = """
 # Tools
@@ -177,6 +183,34 @@ def to_native(messages):
     return result
 
 
+def calls_written_as_code(body: str):
+    """The calls in a tool fence written as name(key="value", ...). None when it is anything else:
+    nothing is run, the text is only read (a name, named arguments, plain values)."""
+    try:
+        tree = ast.parse(re.sub(r"</?tool(?:_call)?>", "", body).strip())
+    except (SyntaxError, ValueError):
+        return None
+    found = []
+    for statement in tree.body:
+        call = statement.value if isinstance(statement, ast.Expr) else None
+        if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Name) or call.args:
+            return None
+        arguments = {}
+        for keyword in call.keywords:
+            value = keyword.value
+            try:
+                if isinstance(value, ast.Name) and value.id in JSON_WORDS:
+                    arguments[keyword.arg] = JSON_WORDS[value.id]
+                else:
+                    arguments[keyword.arg] = ast.literal_eval(value)
+            except (ValueError, SyntaxError, TypeError):
+                return None
+        if None in arguments:                               # **something: not a call that can be read
+            return None
+        found.append((call.func.id, arguments))
+    return found or None
+
+
 def parse_text_calls(text: str):
     """Pull <tool> blocks out of a text answer. Returns (remaining text, calls)."""
     calls, used = [], []
@@ -198,7 +232,17 @@ def parse_text_calls(text: str):
                 "name": str(block["name"]),
                 "arguments": arguments if isinstance(arguments, dict) else {},
             })
-    for begin, end in reversed(used):
+    for match in CALL_FENCE.finditer(text):
+        if any(begin < match.end() and match.start() < end for begin, end in used):
+            continue                                        # this fence was read as JSON above
+        written = calls_written_as_code(match.group(1))
+        if not written:
+            continue
+        used.append(match.span())
+        for name, arguments in written:
+            calls.append({"id": f"call_{int(time.time() * 1000)}_{len(calls)}", "name": name,
+                          "arguments": arguments})
+    for begin, end in sorted(used, reverse=True):
         text = text[:begin] + text[end:]
     return text.strip(), calls
 

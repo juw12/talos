@@ -37,7 +37,8 @@ class ReadmeTest(unittest.TestCase):
         self.assertIn(f"- {tests} tests", changelog)
 
     def test_every_link_into_the_repo_leads_to_a_file(self):
-        for name in ("README.md", "CHANGELOG.md", "SECURITY.md", "docs/checked.md", "docs/relay.md", "docs/features.md"):
+        for name in ("README.md", "CHANGELOG.md", "SECURITY.md", "docs/checked.md", "docs/relay.md", "docs/features.md",
+                     "docs/install.md"):
             page = ROOT / name
             for target in re.findall(r"\]\(([^)#]+?)(?:#[^)]*)?\)", page.read_text(encoding="utf-8")):
                 if re.match(r"[a-z]+:", target):

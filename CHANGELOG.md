@@ -1,5 +1,32 @@
 # Versions
 
+## 0.2.7 (2 Dec 2026)
+
+A model that writes its tool call the way a program calls a function.
+
+Fixed
+- Talos did not read a tool call written as code. On a real task gemma3:12b (Ollama, 8.2 GB, no tool
+  calling of its own) answered with `write(filePath="hello.py", content="print(12*12)")` in a block
+  marked `tool`, was asked once to use its tools, wrote the same again, and the run ended after 248 s
+  with no file. A block marked `tool` that holds only calls of that form, each value named and written
+  out (text, a number, true, false), is now read as those tool calls. The text is read, never run. A
+  block marked `python`, a value that would have to be worked out, an argument with no name or
+  anything that is not a call stays text, as before.
+
+Measured
+- The same task, model and PC after the fix (processor only, other work running, one run): the file
+  was written and run, the answer was 144 and the run ended with
+  *Proof: checked (1 file(s) changed; `python hello.py` exit 0)*, in 542 s.
+- The lines of the README and of [docs/install.md](docs/install.md) were typed on a Windows 10 PC, among them
+  `curl.exe -LO https://github.com/juw12/talos/releases/latest/download/talos.exe; .\talos.exe demo`
+  in Windows PowerShell 5.1 (19 s with the download of 13 MB). The runs are in
+  [docs/checked.md](docs/checked.md).
+
+Project
+- 163 tests (0.2.6 had 161).
+- The README gives the first line once for PowerShell and once for Mac and Linux, and the other
+  ways to get Talos moved to [docs/install.md](docs/install.md).
+
 ## 0.2.6 (2 Dec 2026)
 
 A provider that answers in the model's place, and small models that change a file they have not read.

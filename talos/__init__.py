@@ -1,3 +1,3 @@
 """Talos: one agent that does what OpenCode and Hermes do, and proves its own work."""
 
-__version__ = "0.2.6"
+__version__ = "0.2.7"
