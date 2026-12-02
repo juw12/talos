@@ -32,3 +32,22 @@
 - **No dependencies.** Python standard library only.
 - **Talos Relay: your phone**, on your own Wi-Fi with nothing on the internet, and a chat on the
   phone with no computer at all: [relay.md](relay.md).
+
+## Your notes, projects and skills
+
+Talos finds an Obsidian vault or Cairn folder by itself. To name folders yourself, put this in
+`~/.talos/talos.json`:
+
+```json
+{
+  "model": "ollama/gemma3:12b",
+  "notes": ["D:/Notes"],
+  "projects": {"folders": ["D:/Projects"], "owners": ["your-github-name"]},
+  "skill_paths": ["D:/Shared skills"],
+  "skill_hide": ["work-*"]
+}
+```
+
+Projects come from the `gh` program (sign in once with `gh auth login`). The list is kept for six
+hours in `~/.talos/projects.json`. Notes are read where they are and are sent only to the model
+you chose, and only the parts the agent looks up.

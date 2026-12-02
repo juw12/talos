@@ -57,6 +57,37 @@ class LlmTest(Case):
         broken = '```tool\n{"name": "write", "arguments": {"content": "print(\\"x\\")}}</tool>\n```'
         self.assertEqual(llm.parse_text_calls(broken)[1], [])
 
+    def test_a_call_written_as_code_in_a_tool_fence_is_carried_out(self):
+        # gemma3:12b on the ASUS, 2026-12-02: asked for hello.py, it wrote this twice and the run ended
+        # with no file, because only JSON was read
+        reply = 'I will create it.\n```tool\nwrite(filePath="hello.py", content="print(144)\\n")\n```'
+        runner, _, _ = self.agent([say(reply), say("Written.")], model_options={"native_tools": False}, proof="off")
+        result = runner.run("make a file hello.py that prints 12*12")
+        self.assertEqual(result.text, "Written.")
+        self.assertEqual((self.work / "hello.py").read_text(encoding="utf-8"), "print(144)\n")
+
+    def test_only_a_plain_call_in_a_tool_fence_is_read_as_code(self):
+        two = '```tool\nwrite(filePath="a.py", content="x = 1\\n")\n```\n```tool\nbash(command="python a.py", timeout=30)</tool>\n```'
+        text, calls = llm.parse_text_calls(two)
+        self.assertEqual(text, "")
+        self.assertEqual([(item["name"], item["arguments"]) for item in calls],
+                         [("write", {"filePath": "a.py", "content": "x = 1\n"}),
+                          ("bash", {"command": "python a.py", "timeout": 30})])
+        self.assertNotEqual(calls[0]["id"], calls[1]["id"])
+        flags = llm.parse_text_calls('```tool\nedit(filePath="a.py", oldString="x", newString="y", replaceAll=true)\n```')[1]
+        self.assertIs(flags[0]["arguments"]["replaceAll"], True)
+        # code that is shown, a call with a value that would have to be worked out, an argument with no name,
+        # something that is not a call: none of them is taken for a tool call, and nothing is ever run
+        for left_alone in ('```python\nwrite(filePath="a.py", content="x")\n```',
+                           '```tool\nwrite(filePath="a.py", content=open("b.py").read())\n```',
+                           '```tool\nwrite("a.py", "x")\n```',
+                           '```tool\nimport os\nos.remove("a.py")\n```',
+                           '```tool\nwrite(**everything)\n```'):
+            self.assertEqual(llm.parse_text_calls(left_alone), (left_alone, []), left_alone)
+        # a JSON call next to one written as code: both are read, each once
+        both = '```tool\n{"name": "list", "arguments": {}}\n```\n```tool\nread(filePath="a.py")\n```'
+        self.assertEqual([item["name"] for item in llm.parse_text_calls(both)[1]], ["list", "read"])
+
     def test_without_streaming(self):
         runner, _, _ = self.agent([say("plain")], model_options={"stream": False})
         self.assertEqual(runner.run("hi").text, "plain")
