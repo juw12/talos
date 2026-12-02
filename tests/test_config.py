@@ -113,8 +113,8 @@ class ConfigTest(Case):
         self.assertEqual(len(calls), 2)
 
     def test_ollama_check_says_why_no_local_model_is_seen(self):
-        # ASUS, 2026-12-02: Ollama 0.40.17 answered /api/version, but /api/tags never came on the office
-        # network (it asks ollama.com first), and Talos only said "start Ollama"
+        # ASUS, 2026-12-02: Ollama 0.40.17 answered /api/version at once, but with the processor fully used
+        # and three programs asking, /api/tags took 16 to 80 s. Talos waits 2 s and only said "start Ollama"
         import time
         self.addCleanup(setattr, config, "LIST_WAIT", config.LIST_WAIT)
         config.LIST_WAIT = 0.5
@@ -132,16 +132,30 @@ class ConfigTest(Case):
         self.assertTrue(fine)
         self.assertIn("2 model(s)", found)
 
-        (fine, found), loaded = check(lambda: time.sleep(3) or (200, listed))       # the list hangs
+        (fine, found), loaded = check(lambda: time.sleep(3) or (200, listed))       # the list never comes
         self.assertFalse(fine)
-        self.assertIn("OLLAMA_NO_CLOUD=1", found)
+        self.assertIn("did not come in 0.5 s", found)
+        self.assertIn("no local model to show", found)
         self.assertIn("0.40.17", found)
+        self.assertEqual([name for name in config.list_models(loaded) if name.startswith("ollama/")], [])
 
-        waits = iter([2.5, 0])                                                      # slow once (just started), then there
+        waits = iter([0, 3, 3, 0])                                                  # there, then busy, then there
         (fine, found), loaded = check(lambda: time.sleep(next(waits)) or (200, listed))
         self.assertTrue(fine)
-        self.assertIn("2 model(s)", found)
-        self.assertIn("ollama/big:12b", config.list_models(loaded))                 # and the models are listed from now on
+        fine, found = config.ollama_check(loaded)                                   # busy: the list does not come
+        self.assertTrue(fine, "the models it listed before are still on the disk")
+        self.assertIn("did not come", found)
+        self.assertIn("shows the 2 model(s) it listed before", found)
+        address = config.ollama_address(loaded)
+        config._TAGS.pop(address)                                                   # another Talos process, later
+        self.assertIn("ollama/big:12b", config.list_models(loaded))
+        fine, found = config.ollama_check(loaded)
+        self.assertTrue(fine)
+        self.assertIn("2 model(s) at", found)
+
+        (fine, found), loaded = check(lambda: (500, {"error": "context canceled"}))  # what a busy Ollama sent
+        self.assertFalse(fine)
+        self.assertIn("did not come", found)
 
         (fine, found), loaded = check(lambda: (200, {"models": []}))
         self.assertTrue(fine)
@@ -152,3 +166,4 @@ class ConfigTest(Case):
         fine, found = config.ollama_check(nobody)
         self.assertTrue(fine)                                                       # no Ollama is not a fault
         self.assertIn("not running", found)
+        self.assertEqual(config._read_tags("http://127.0.0.1:9"), [])              # and none is shown from before

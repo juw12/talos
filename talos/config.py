@@ -285,46 +285,76 @@ _TAGS = {}        # address -> {"at": when it was read, "names": [...], "busy": 
 _TAGS_LOCK = threading.Lock()
 
 
-def _read_tags(address: str) -> list:
+def _kept_list(address: str, names=None) -> list:
+    """The last list of models this Ollama sent, kept in the Talos home. With `names`, that list is written.
+
+    Ollama's list is not always there. ASUS, 2026-12-02, processor fully used and three other programs
+    asking the same Ollama: /api/tags took 16 to 80 s, or ended with an error, while /api/version came
+    at once; with nobody else asking, the list came in 0.1 s. Talos waits 2 s, so its local models came
+    and went. The models are still on the disk, so the last list is shown until a new one comes."""
+    path = util.home() / "ollama.json"
+    kept = util.load_json_file(path, {}) or {}
+    before = (kept.get(address) or {}).get("names")
+    if names is None:
+        return list(before or [])
+    if names != before:
+        kept[address] = {"names": names, "at": util.now_iso()}
+        try:
+            util.save_json_file(path, kept)
+        except OSError:
+            pass
+    return list(names)
+
+
+def _ollama_version(address: str, wait: float = 2) -> str:
+    """The version of the Ollama that answers at this address, '' when none does."""
     try:
-        status, data = util.http_json("GET", address + "/api/tags", timeout=2)
+        status, data = util.http_json("GET", address + "/api/version", timeout=wait)
+    except (OSError, ValueError):
+        return ""
+    return str(data.get("version") or "?") if status == 200 else ""
+
+
+def _read_tags(address: str, wait: float = 2) -> list:
+    """The models Ollama lists now; the last list it sent when it runs but its list does not come."""
+    try:
+        status, data = util.http_json("GET", address + "/api/tags", timeout=wait)
         if status == 200:
-            return [f"ollama/{item['name']}" for item in data.get("models", [])]
+            return _kept_list(address, [f"ollama/{item['name']}" for item in data.get("models", [])])
     except (OSError, ValueError):
         pass
-    return []
+    return _kept_list(address) if _ollama_version(address) else []
 
 
 def ollama_check(config: dict) -> tuple:
     """(fine, what was found) about the local Ollama: its models, or why Talos sees none.
 
-    'It runs, but its list of models does not answer' is a real case and looked like 'no Ollama':
-    Ollama 0.40.17 asks ollama.com while it lists, and on an office network that drops that
-    connection the list never came (ASUS, 2026-12-02: no answer in 40 s; 0.07 s after
-    OLLAMA_NO_CLOUD=1)."""
+    'It runs, but its list of models does not come' is a real case (see _kept_list) and looked like
+    'no Ollama': Talos only said "start Ollama"."""
     address = ollama_address(config)
-    names = ollama_models(address)
-    if names:
-        return True, f"{len(names)} model(s) at {address}"
-    try:
-        status, data = util.http_json("GET", address + "/api/version", timeout=5)
-    except (OSError, ValueError):
-        status, data = 0, {}
-    if status != 200:
+    version = _ollama_version(address, 5)
+    if not version:
         return True, f"not running at {address} (optional: free local models, https://ollama.com)"
-    version = data.get("version") or "?"
     try:
         status, data = util.http_json("GET", address + "/api/tags", timeout=LIST_WAIT)
     except (OSError, ValueError):
-        return False, (f"running (version {version}), but its list of models does not answer, so Talos "
-                       "finds no local model. Ollama asks ollama.com while it lists: on a network that "
-                       "blocks that, set OLLAMA_NO_CLOUD=1 and start Ollama again")
-    names = [f"ollama/{item['name']}" for item in data.get("models", [])] if status == 200 else []
+        status, data = 0, {}
+    if status != 200:
+        kept = _kept_list(address)
+        with _TAGS_LOCK:
+            _TAGS[address] = {"at": time.time(), "names": kept, "busy": False}
+        shown = (f"Talos shows the {len(kept)} model(s) it listed before" if kept
+                 else "Talos has no local model to show yet")
+        return bool(kept), (f"running (version {version}), but its list of models did not come in "
+                            f"{LIST_WAIT:g} s. {shown}. Seen when the processor is fully used and several "
+                            "programs ask Ollama at once. A model named in full (ollama/<name>) runs "
+                            "without the list")
+    names = _kept_list(address, [f"ollama/{item['name']}" for item in data.get("models", [])])
+    with _TAGS_LOCK:        # the list may have been slow, not stuck: keep it, so the models show up from now on
+        _TAGS[address] = {"at": time.time(), "names": names, "busy": False}
     if not names:
         return True, f"running (version {version}), no model yet: ollama pull <model>"
-    with _TAGS_LOCK:        # the list is slow here, not stuck: keep it, so the models show up from now on
-        _TAGS[address] = {"at": time.time(), "names": names, "busy": False}
-    return True, f"{len(names)} model(s) at {address} (the list took over 2 s)"
+    return True, f"{len(names)} model(s) at {address}"
 
 
 def ollama_models(address: str) -> list:

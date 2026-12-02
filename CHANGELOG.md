@@ -2,15 +2,17 @@
 
 ## 0.2.2 (2 Dec 2026)
 
-Talos next to other Talos processes, and next to an Ollama that does not answer.
+Talos on a busy PC: next to other Talos processes, and next to an Ollama that is slow to answer.
 
 Added
 - `talos doctor` has a row **Ollama**: how many local models it found, or why it found none. An Ollama
-  that runs but never sends its list of models is named as that, with the fix. Ollama 0.40.17 asks
-  ollama.com while it lists; on an office network that drops that connection the list did not come in
-  40 s, and came in 0.07 s once `OLLAMA_NO_CLOUD=1` was set. Until now this looked like "no Ollama".
+  that runs but does not send its list of models is named as that. Until now this looked like "no Ollama".
 
 Fixed
+- Local models came and went. Ollama's list of models was slow on a PC whose processor was fully used
+  while three other programs asked the same Ollama: 16 to 80 s, or an error, where it takes 0.1 s when
+  nobody else asks. Talos waits 2 s. It now keeps the last list Ollama sent and shows that one while
+  Ollama runs and its list does not come. A model named in full (`ollama/<name>`) never needed the list.
 - `database is locked`: 6 of 95 batch runs ended this way when several Talos processes used one
   `talos.db`. The file now uses a write-ahead log, so a process that is reading no longer stops another
   one's write, and a write waits up to 60 s for another writer.
