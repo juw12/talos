@@ -1,6 +1,6 @@
 import json
 
-from talos import plugins
+from talos import agent as agent_module, plugins
 from talos.fake import call, say
 from tests.base import PYTHON, Case
 
@@ -58,6 +58,33 @@ class PluginsTest(Case):
         self.assertFalse((self.work / "x.txt").exists())
         self.assertIn("not available", self.results(events)[0])
         self.assertEqual(result.text, "REVIEWED")
+
+    def test_a_config_that_turns_the_built_in_agents_off(self):
+        """Seen on a real PC: an OpenCode config with "build": {"disable": true} ended every run with KeyError."""
+        off = {name: {"disable": True} for name in ("build", "plan", "general", "explore")}
+        loaded = self.config(agent=dict(off, mine={"mode": "primary", "prompt": "Mine."}))
+        agents = plugins.agents(self.work, loaded)
+        self.assertEqual(set(agents) & set(off), set())
+        spec, note = plugins.pick_agent(agents, "build")
+        self.assertEqual((spec["name"], spec["mode"]), ("build", "primary"))
+        self.assertIn("turned off in your config", note)
+        self.assertIn(str(self.home / "talos.json"), note)
+        self.assertEqual(plugins.pick_agent(agents, "mine"), (agents["mine"], ""))
+        helper, quiet = plugins.pick_agent(agents, "general", "general")
+        self.assertEqual((helper["name"], helper["tools"], quiet), ("general", {"task": False}, ""))
+
+        steps = [call("task", prompt="count the files", description="count"), say("one file"), say("the helper counted")]
+        events = []
+        runner = agent_module.Agent(self.config(self.model(steps), agent=off), self.store, auto_yes=True,
+                                    emit=lambda event, data: events.append((event, data)))
+        self.closers.append(runner.close)
+        result = runner.run("count the files here")
+        self.assertEqual(result.text, "the helper counted")
+        self.assertIn("one file", self.results(events, "task")[0])
+        self.assertEqual([data for event, data in events if event == "warning" and "build" in data], [note])
+
+        with_build = plugins.agents(self.work, self.config(agent={"general": {"disable": True}}))
+        self.assertEqual(plugins.pick_agent(with_build, "nobody"), (with_build["build"], ""))
 
     def test_hooks_and_custom_tool(self):
         folder = self.work / ".talos" / "plugin"

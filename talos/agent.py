@@ -144,7 +144,9 @@ class Agent:
         self.llm = llm_module.LLM(config)
         self.llm.notice = lambda text: self.emit("warning", text)
         self.agents = plugins.agents(self.cwd, config)
-        self.spec = self.agents.get(agent) or self.agents["build"]
+        self.spec, note = plugins.pick_agent(self.agents, agent, "general" if depth else "build")
+        if note:
+            self.emit("warning", note)
         self.agent_name = self.spec.get("name", agent)
         self.model_name = (model or self.spec.get("model") or (
             store.session(session) or {}).get("model") or config_module.pick_default_model(config))
@@ -260,10 +262,11 @@ class Agent:
         if self.depth >= 2:
             return "A helper of a helper cannot start more helpers. Do this job yourself."
         name = kind if self.agents.get(kind, {}).get("mode") != "primary" and kind in self.agents else "general"
+        spec, _ = plugins.pick_agent(self.agents, name, "general")      # `general` can be turned off too
         child = Agent(
             self.config, self.store, agent=name, source="task", asker=self.gate.asker,
             auto_yes=self.gate.auto_yes, depth=self.depth + 1, abort=self.abort, parent=self.session,
-            hub=self.hub, model=self.agents[name].get("model") or self.model_name,
+            hub=self.hub, model=spec.get("model") or self.model_name,
             emit=lambda event, data: self.emit("helper." + event, data))
         try:
             result = child.run(prompt)

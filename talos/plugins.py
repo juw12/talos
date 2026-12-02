@@ -136,9 +136,31 @@ BUILT_IN_AGENTS = {
 def agents(cwd, config: dict) -> dict:
     """Built-in agents, then Markdown agent files, then the `agent` section of the config."""
     found = {name: dict(entry, name=name) for name, entry in BUILT_IN_AGENTS.items()}
+    if config.get("_own_agents"):               # the demo: the same four agents on every PC
+        return found
     for name, entry in _markdown_items(cwd, ("agent", "agents")).items():
         found[name] = {**found.get(name, {}), **entry, "prompt": entry["body"]}
     for name, entry in (config.get("agent") or {}).items():
         if isinstance(entry, dict):
             found[name] = {**found.get(name, {"name": name}), **entry}
     return {name: entry for name, entry in found.items() if not entry.get("disable")}
+
+
+# Found on a real PC, 2026-12-02: its OpenCode config had "build": {"disable": true} (a company setup that
+# allows only its own agents), and every run, the demo included, ended with KeyError: 'build'.
+BUILD_OFF = ("The agent 'build' is turned off in your config, so this run uses Talos's own build agent. "
+             'To stop this note, put {{"agent": {{"build": {{"disable": false}}}}}} in {file}, or name '
+             "an agent of yours with --agent.")
+
+
+def pick_agent(found: dict, name: str, default: str = "build"):
+    """The agent a run works as, and a note for the person when it is not one from their config.
+
+    A name that is not there means `default`: `build` for a run, `general` for a helper. A config may
+    have turned that one off too; a run still needs an agent, so Talos then uses its own and says so."""
+    if name in found:
+        return found[name], ""
+    if default in found:
+        return found[default], ""
+    note = BUILD_OFF.format(file=util.home() / "talos.json") if default == "build" else ""
+    return dict(BUILT_IN_AGENTS[default], name=default), note

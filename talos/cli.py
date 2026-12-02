@@ -453,7 +453,9 @@ def command_demo(args, config, store):
     ]
     model = fake.FakeModel(script)
     try:
-        demo_config = config_module.load(folder, model.config(learn="off"))
+        # the demo is the same on every PC: it reads no OpenCode or Hermes setup and uses Talos's own agents
+        demo_config = config_module.load(folder, model.config(
+            learn="off", use={"opencode": False, "hermes": False}, _own_agents=True))
         out(f"Demo (scripted stand-in model, no network). Working folder: {folder}\n")
         out("> Write area.py with a circle_area function and prove it works.\n")
         runner = agent_module.Agent(demo_config, store, source="demo", emit=repl.Printer())

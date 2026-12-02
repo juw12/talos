@@ -3,7 +3,7 @@
 The short form is in the [README](../README.md#what-was-checked). This page keeps every run with its
 date and its numbers. The number of tests grew with the program: 80 on 21 Nov 2026, 93 on 22 Nov 2026,
 143 in version 0.2.0, 145 in version 0.2.1, 150 in version 0.2.2,
-154 in version 0.2.3. The README's number is held to the real one by `tests/test_readme.py`.
+154 in version 0.2.3, 156 in version 0.2.4. The README's number is held to the real one by `tests/test_readme.py`.
 
 ## What was checked
 

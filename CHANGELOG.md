@@ -1,5 +1,32 @@
 # Versions
 
+## 0.2.4 (2 Dec 2026)
+
+A fault found on a real PC: with an OpenCode setup that turns the `build` agent off, every run ended
+with an error.
+
+Fixed
+- An OpenCode config can turn an agent off (`"disable": true`). Some company setups do that for
+  `build`, `plan`, `general` and `explore` and allow only their own agents. Talos read that, found no
+  `build` to work as, and every run ended with `KeyError: 'build'`, the demo included. Now a run uses
+  Talos's own build agent and says so in one line, with the setting that stops the note. An agent of
+  that setup still runs when it is named (`--agent NAME`).
+- The same for helpers: with `general` turned off, the `task` tool could not start one. It now starts
+  Talos's own helper.
+- `talos demo` is the same on every PC. It no longer reads the OpenCode or Hermes setup of the PC and
+  uses Talos's own four agents, so no model, permission or agent of that setup can reach it.
+
+Checked
+- `talos.exe` 0.2.3 on the real PC (Windows 10 Pro), started with an empty data folder: `--version`,
+  `doctor` (**python in commands**: the Python inside talos.exe, also with the Store shortcut for
+  `python.exe` on PATH), a script, `-c` and `-m` worked; the demo did not, for the reason above. The
+  run of 0.2.2 on that PC had passed because its own Talos config turned `build` back on.
+- Each build of `talos.exe` now runs the demo a second time on GitHub's machine, beside an OpenCode
+  config that turns `build` and `general` off.
+
+Project
+- 156 tests (0.2.3 had 154).
+
 ## 0.2.3 (2 Dec 2026)
 
 `talos.exe` on a PC with no Python: a command written as `python ...` now runs.

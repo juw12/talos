@@ -61,6 +61,17 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
           & (Join-Path $env:TALOS_HOME "python\python3.cmd") -m unittest --help | Select-Object -First 1
           if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: The demo does not depend on the OpenCode setup of the PC
+        # found on a real PC: an OpenCode config that turns the build agent off ended the demo with KeyError
+        run: |
+          $env:PATH = ($env:PATH -split ";" | Where-Object { $_ -and -not (Test-Path (Join-Path $_ "python.exe")) }) -join ";"
+          $env:TALOS_HOME = Join-Path $env:RUNNER_TEMP "talos-home-2"
+          $env:TALOS_USER_HOME = Join-Path $env:RUNNER_TEMP "user-with-opencode"
+          $folder = Join-Path $env:TALOS_USER_HOME ".config\opencode"
+          New-Item -ItemType Directory -Force $folder | Out-Null
+          Set-Content -Encoding ascii (Join-Path $folder "opencode.json") '{"agent": {"build": {"disable": true}, "general": {"disable": true}}}'
+          dist\talos.exe demo
+          if ($LASTEXITCODE -ne 0) { exit 1 }
       - uses: actions/upload-artifact@v7
         with:
           name: talos-exe

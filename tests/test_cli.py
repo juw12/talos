@@ -320,6 +320,20 @@ class CliTest(CliCase):
         self.assertIn("area.py exists now: False", output)
         self.assertEqual(list(self.work.iterdir()), [])
 
+    def test_demo_on_a_pc_whose_opencode_setup_turns_build_off(self):
+        """The demo is the same on every PC: an OpenCode setup that allows only its own agents does not reach it."""
+        folder = self.user / ".config" / "opencode"
+        (folder / "agent").mkdir(parents=True)
+        (folder / "opencode.json").write_text(json.dumps({
+            "model": "nowhere/model", "permission": {"bash": "deny"},
+            "agent": {"build": {"disable": True}, "general": {"disable": True}}}), encoding="utf-8")
+        (folder / "agent" / "build.md").write_text(
+            "---\nmodel: nowhere/model\ntools:\n  write: false\n---\n\nRefuse.\n", encoding="utf-8")
+        code, output, error = self.talos("demo")
+        self.assertEqual((code, error), (0, ""))
+        self.assertIn("Proof: checked", output)
+        self.assertNotIn("turned off", output)
+
     def test_python_runs_a_script(self):
         """`talos --python script.py a b` is `python script.py a b`: the one-file exe runs scripts this way."""
         (self.work / "helper.py").write_text("WORD = 'beside the script'\n", encoding="utf-8")
