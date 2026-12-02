@@ -50,6 +50,20 @@ ACT = ("You showed code but did not call a tool, so nothing was created or run. 
 ASKS_FOR_ACTION = re.compile(r"\b(create|make|write|save|add|fix|change|edit|update|run|install|delete|"
                              r"remove|rename|build|generate)\b", re.I)
 
+# qwen2.5:3b, 2026-12-02, asked to fix a failing test: it ran the test, read the file, wrote "Let's edit
+# `calc.py` with this correction." and stopped there. Nothing was changed, and that was its answer.
+GO_ON = ("You said what you would do next but did not call a tool, so nothing was changed. Call the "
+         "tool now: edit or write for a file, bash for a command. If the work is finished, say so in "
+         "one line.")
+ANNOUNCES = re.compile(r"\b(I['\u2019]ll|I will|I am going to|I['\u2019]m going to|let['\u2019]s|"
+                       r"let me(?! know)|now I)\b", re.I)
+
+
+def announces(content: str) -> bool:
+    """True when the last line of a reply says what comes next ("I'll run the test.")."""
+    lines = [line for line in (content or "").splitlines() if line.strip()]
+    return bool(lines) and bool(ANNOUNCES.search(lines[-1]))
+
 REPAIR = ("Your tool call could not be read: it was not valid JSON. Inside a string write a quote "
           'as \\" and a line break as \\n, and close every brace. Send it again exactly in this form:\n'
           '<tool>{{"name": "{name}", "arguments": {{...}}}}</tool>')
@@ -343,7 +357,7 @@ class Agent:
         plugins.fire("message", self.cwd, session=self.session, text=text)
         budget = self.config.get("budget") or {}
         usage = {"in": 0, "out": 0, "cost": 0.0}
-        steps = nudges = used_tools = pushes = repairs = 0
+        steps = nudges = used_tools = pushes = repairs = told = 0
         recent, final, stopped, said = [], "", "", ""
         while True:
             if self.abort.is_set():
@@ -422,6 +436,14 @@ class Agent:
                     store.add_message(self.session, {"role": "user", "internal": True, "content": ACT.format(
                         name=named.group(0) if named else "file.txt")})
                     self.emit("warning", "The model showed code without doing the work; asked it to use its tools.")
+                    continue
+                # ... or say what they will do next and stop before doing it: ask once for the tool call
+                if (self.lean and used_tools and not told and announces(reply["content"])
+                        and ASKS_FOR_ACTION.search(text) and not self.proof()["files"]
+                        and not self.abort.is_set()):
+                    told += 1
+                    store.add_message(self.session, {"role": "user", "internal": True, "content": GO_ON})
+                    self.emit("warning", "The model said what it would do and stopped; asked it to do it.")
                     continue
                 final = reply["content"] or said
                 break

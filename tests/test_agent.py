@@ -145,6 +145,30 @@ class AgentTest(Case):
         runner, model, events = self.agent([shown, say("unused")])                   # a large model: no push
         self.assertIn("```", runner.run("Create hello.py that prints 12*12").text)
 
+    def test_small_model_that_stops_before_the_change_is_told_to_make_it(self):
+        # qwen2.5:3b on Ollama, 2026-12-02: ran the test, read the file, announced the edit, and stopped
+        (self.work / "calc.py").write_text("def add(a, b):\n    return a - b\n", encoding="utf-8")
+        stops = say("I found the lines.\n\nLet's edit `calc.py` with this correction.")
+        steps = [call("read", filePath="calc.py"), stops,
+                 call("edit", filePath="calc.py", oldString="a - b", newString="a + b"),
+                 call("bash", command=f'"{PYTHON}" -c "import calc; print(calc.add(2, 3))"'), say("It prints 5.")]
+        runner, model, events = self.agent(list(steps), context=4096)
+        result = runner.run("Fix calc.py so add(2, 3) is 5")
+        self.assertEqual(result.text, "It prints 5.")
+        self.assertIn("a + b", (self.work / "calc.py").read_text(encoding="utf-8"))
+        self.assertTrue(any(event == "warning" and "asked it to do it" in data for event, data in events))
+        asked = [m["content"] for m in self.store.messages(runner.session) if m.get("internal")]
+        self.assertIn("did not call a tool", asked[0])
+
+        for last, task, window in (("Done.\n\nLet me know if you need more.", "Fix calc.py", 4096),   # an ending
+                                   ("I'll explain: it subtracts.", "Why does calc.py return -1?", 4096),  # a question
+                                   ("Let's edit `calc.py`.", "Fix calc.py", 0)):                        # a large model
+            options = {"context": window} if window else {}
+            runner, model, events = self.agent([call("read", filePath="calc.py"), say(last), say("unused")], **options)
+            self.assertEqual(runner.run(task).text, last)
+        self.assertFalse(agent_module.announces("```\nprint(1)\n```"))
+        self.assertTrue(agent_module.announces("Read it.\nNow I\u2019ll run `test_calc.py` again."))
+
     def test_unreadable_tool_call_is_sent_back(self):
         bad = say('```tool\n{"name": "write", "arguments": {"filePath": "a.py", "content": "print("hi")"}\n```')
         good = '<tool>{"name": "write", "arguments": {"filePath": "a.py", "content": "print(\\"hi\\")\\n"}}</tool>'

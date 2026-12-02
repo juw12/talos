@@ -21,6 +21,8 @@ Fixed
 - A file that is not where the model looked, but is in the working folder under the same name, is
   pointed at: `use filePath "calc.py"`. A small model put a folder from its prompt in front of the name,
   was told "outside the project folder", and never came back to the file.
+- A small model that says what it will do next and stops ("Let's edit `calc.py` with this
+  correction.") is asked once to do it. Before, that sentence was the answer and nothing was changed.
 - The short prompt for a small window names one folder, the working folder, and names it last. It
   used to end with where the user's notes are, and a small model looked for the task's files there.
   To keep that prompt under 60% of a 4096-token window, it takes 2,000 characters of a rules file (2,400).
@@ -29,7 +31,7 @@ Fixed
   one's write, and a write waits up to 60 s for another writer.
 
 Project
-- 149 tests (0.2.1 had 145).
+- 150 tests (0.2.1 had 145).
 
 ## 0.2.1 (2 Dec 2026)
 
