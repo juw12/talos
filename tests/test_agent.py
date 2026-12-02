@@ -129,6 +129,34 @@ class AgentTest(Case):
         self.assertEqual(result.stopped, "model error")
         self.assertIn("401", result.text)
 
+    def test_a_provider_that_blocks_the_request_ends_the_run_and_says_so(self):
+        # the AICC gateway, 2026-12-02: its notice came as an ordinary reply and the run ended as finished
+        notice = "基於內容安全政策，您的訊息已被攔截。若您認為是誤判，請聯繫服務管理員。"
+        (self.work / "lib.rs").write_text("use std::process::exit;\n" * 40, encoding="utf-8")
+        runner, model, events = self.agent([call("read", filePath="lib.rs"), say(notice), say("unused")])
+        result = runner.run("What does lib.rs do?")
+        self.assertEqual(result.stopped, agent_module.BLOCKED)
+        self.assertIn(notice, result.text)
+        self.assertIn("the result of the read tool", result.text)
+        self.assertIn(runner.session, result.text)
+        self.assertEqual(len(model.requests), 2)                     # the refused request is not sent again
+        self.assertTrue(any(event == "warning" and "content filter" in data for event, data in events))
+
+        # a server that says so in the standard field, in a stream and in one piece, with no text at all
+        for stream in (True, False):
+            runner, model, _ = self.agent([{"content": "", "finish": "content_filter"}, say("unused")],
+                                         model_options={"stream": stream})
+            result = runner.run("hello")
+            self.assertEqual(result.stopped, agent_module.BLOCKED)
+            self.assertIn("a message of 5 characters from you", result.text)
+        # an answer about such a notice is an answer, and so is a tool call next to the word
+        long = "A gateway may say your message was blocked by its content policy. " * 6
+        runner, _, _ = self.agent([say(long)])
+        self.assertEqual(runner.run("what is a content filter?").stopped, "")
+        self.assertFalse(agent_module.blocked({"content": "blocked by content policy", "tool_calls": [{"name": "read"}]}))
+        self.assertTrue(agent_module.blocked({"content": "Your request was blocked by our content safety policy."}))
+        self.assertFalse(agent_module.blocked({"content": "The build is blocked by a missing file."}))
+
     def test_small_model_is_pushed_to_act(self):
         shown = say("Here is the code:\n```python\nprint(12 * 12)\n```")
         steps = [shown, call("write", filePath="hello.py", content="print(12 * 12)\n"),
@@ -158,7 +186,7 @@ class AgentTest(Case):
         self.assertIn("a + b", (self.work / "calc.py").read_text(encoding="utf-8"))
         self.assertTrue(any(event == "warning" and "asked it to do it" in data for event, data in events))
         asked = [m["content"] for m in self.store.messages(runner.session) if m.get("internal")]
-        self.assertIn("did not call a tool", asked[0])
+        self.assertIn("did not call a tool", asked[-1])
 
         for last, task, window in (("Done.\n\nLet me know if you need more.", "Fix calc.py", 4096),   # an ending
                                    ("I'll explain: it subtracts.", "Why does calc.py return -1?", 4096),  # a question
@@ -168,6 +196,60 @@ class AgentTest(Case):
             self.assertEqual(runner.run(task).text, last)
         self.assertFalse(agent_module.announces("```\nprint(1)\n```"))
         self.assertTrue(agent_module.announces("Read it.\nNow I\u2019ll run `test_calc.py` again."))
+
+    def test_small_model_is_shown_the_short_files_its_task_names(self):
+        # gemma3:1b and qwen2.5:3b on Ollama, 2026-12-02: asked to fix calc.py, neither read it first
+        (self.work / "calc.py").write_text("def add(a, b):\n    return a - b\n", encoding="utf-8")
+        (self.work / "test_calc.py").write_text("from calc import add\nassert add(2, 3) == 5, add(2, 3)\n",
+                                                encoding="utf-8")
+        (self.work / "long.py").write_text("x = 1\n" * 400, encoding="utf-8")
+        (self.tmp / "outside.py").write_text("secret = 1\n", encoding="utf-8")
+        task = "python test_calc.py fails. Fix calc.py so it passes (see long.py and ../outside.py, not gone.py)."
+        steps = [call("edit", filePath="calc.py", oldString="return a - b", newString="return a + b"),
+                 call("bash", command=f'"{PYTHON}" test_calc.py'), say("It passes.")]
+        runner, model, events = self.agent(list(steps), context=4096)
+        result = runner.run(task)
+        self.assertEqual((result.text, result.proof["level"]), ("It passes.", "checked"))
+        first = model.requests[0]["messages"]
+        self.assertEqual([message["role"] for message in first], ["system", "user", "user"])
+        self.assertEqual(first[1]["content"], task)
+        shown = first[2]["content"]
+        self.assertIn("--- test_calc.py\nfrom calc import add", shown)
+        self.assertIn("--- calc.py\ndef add(a, b):\n    return a - b", shown)
+        for absent in ("long.py", "outside.py", "secret", "gone.py"):
+            self.assertNotIn(absent, shown)
+
+        for task, window in (("Fix calc.py", 0),                               # a large model reads for itself
+                             ("Why does calc.py return -1?", 4096),            # a question
+                             ("Fix the bug in the adder", 4096)):              # no file named
+            options = {"context": window} if window else {}
+            runner, model, events = self.agent([say("ok")], **options)
+            runner.run(task)
+            self.assertEqual([message["role"] for message in model.requests[0]["messages"]], ["system", "user"])
+
+        # the example call in the push names the file to change, which is not always the first one named
+        self.assertEqual(agent_module.target_file("python test_calc.py fails. Fix calc.py so it passes."), "calc.py")
+        self.assertEqual(agent_module.target_file("Create hello.py that prints 12*12 and run it"), "hello.py")
+        self.assertEqual(agent_module.target_file("Look at notes.md and add a line"), "notes.md")
+        self.assertEqual(agent_module.target_file("Make the tests pass"), "file.txt")
+
+    def test_small_model_that_stops_after_a_failed_check_is_told_to_go_on(self):
+        # qwen2.5:3b, 2026-12-02: its edit broke the file, the test failed, and its answer was
+        # "I'll replace the function and run the test again."
+        (self.work / "calc.py").write_text("def add(a, b):\n    return a - b\n", encoding="utf-8")
+        check = call("bash", command=f'"{PYTHON}" -c "import calc; assert calc.add(2, 3) == 5"')
+        steps = [call("edit", filePath="calc.py", oldString="def add(x, y):", newString="def add(x, y): return x + y"),
+                 call("edit", filePath="calc.py", oldString="return a - b", newString="return a * b * 1"), check,
+                 say("The test failed again.\n\nI'll fix `calc.py` and run the test again."),
+                 call("edit", filePath="calc.py", oldString="return a * b * 1", newString="return a + b"), check,
+                 say("It passes.")]
+        runner, model, events = self.agent(list(steps), context=4096)
+        result = runner.run("Fix calc.py so add(2, 3) is 5")
+        self.assertEqual((result.text, result.proof["level"]), ("It passes.", "checked"))
+        self.assertTrue(any(event == "warning" and "asked it to do it" in data for event, data in events))
+        # the edit that named lines the file does not have was answered with the file itself
+        missed = self.results(events, "edit")[0]
+        self.assertIn("oldString was not found. The file is now:\ndef add(a, b):\n    return a - b\n", missed)
 
     def test_unreadable_tool_call_is_sent_back(self):
         bad = say('```tool\n{"name": "write", "arguments": {"filePath": "a.py", "content": "print("hi")"}\n```')

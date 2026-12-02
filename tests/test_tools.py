@@ -42,6 +42,27 @@ class FileToolsTest(Case):
         self.assertNotIn("Edited", self.results(events, "edit")[1])
         self.assertIn("File not found", self.results(events, "read")[1])
 
+    def test_edit_keeps_the_indentation_the_file_has(self):
+        # qwen2.5:3b, 2026-12-02: read "    return a - b", then sent oldString and newString with no indentation
+        replace = tools._replace
+        self.assertEqual(replace("def add(a, b):\n    return a - b\n", "def add(a, b):\nreturn a - b\n",
+                                 "def add(a, b):\nreturn a + b\n")[0], "def add(a, b):\n    return a + b\n")
+        # a block copied without the indentation it has in the file, with a line added
+        self.assertEqual(replace("class A:\n    def f(self):\n        return 1\n", "def f(self):\n    return 1",
+                                 "def f(self):\n    x = 2\n    return x")[0],
+                         "class A:\n    def f(self):\n        x = 2\n        return x\n")
+        self.assertEqual(replace("if x:\n\ty = 1\n", "y = 1", "y = 2")[0], "if x:\n\ty = 2\n")      # tabs
+        # an exact match is replaced as written, also when the new text is indented differently
+        self.assertEqual(replace("if x:\n    y = 1\n", "    y = 1", "  y = 2")[0], "if x:\n  y = 2\n")
+        (self.work / "calc.py").write_text("def add(a, b):\n    return a - b\n", encoding="utf-8")
+        runner, _, events = self.agent([
+            call("edit", filePath="calc.py", oldString="def add(x, y):", newString="def add(x, y): return x + y"),
+            call("edit", filePath="calc.py", oldString="return a - b", newString="return a + b"),
+            say("done")])
+        runner.run("fix calc.py")
+        self.assertIn("The file is now:\ndef add(a, b):\n    return a - b\nCopy the exact lines", self.results(events, "edit")[0])
+        self.assertEqual((self.work / "calc.py").read_text(encoding="utf-8"), "def add(a, b):\n    return a + b\n")
+
     def test_search_tools(self):
         (self.work / "src").mkdir()
         (self.work / "src" / "one.py").write_text("def find_me():\n    return 1\n", encoding="utf-8")

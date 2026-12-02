@@ -49,6 +49,46 @@ ACT = ("You showed code but did not call a tool, so nothing was created or run. 
        "in one line.")
 ASKS_FOR_ACTION = re.compile(r"\b(create|make|write|save|add|fix|change|edit|update|run|install|delete|"
                              r"remove|rename|build|generate)\b", re.I)
+FILE_NAME = re.compile(r"[\w./\\-]+\.\w{1,5}\b")
+# the file a task wants changed is the one named after the verb: "test_calc.py fails. Fix calc.py so it passes"
+ACTS_ON = re.compile(r"\b(?:create|make|write|save|fix|change|edit|update|generate)\b[^.\n]{0,40}?"
+                     r"([\w./\\-]+\.\w{1,5})\b", re.I)
+
+# gemma3:1b and qwen2.5:3b, 2026-12-02, asked to fix calc.py: neither read it. One invented a new program, the
+# other guessed the line to replace ("def add(x, y):") and broke the file. A model with a small window gets
+# the short files its task names together with the task, so its first edit starts from what is there.
+SHOWN = ("The files your task names, as they are now (you do not need to read them):\n{files}\n"
+         "To change one, use edit and copy oldString from these lines exactly.")
+SHOW_FILES, SHOW_EACH, SHOW_ALL = 3, 1200, 2400      # how many files, and characters per file and in all
+
+
+def target_file(text: str) -> str:
+    """The file name an example tool call should carry: the one the task wants made or changed."""
+    acted = ACTS_ON.search(text)
+    named = FILE_NAME.search(text)
+    return acted.group(1) if acted else named.group(0) if named else "file.txt"
+
+
+def named_files(text: str, cwd: Path) -> str:
+    """The short text files the task names that exist in the working folder, each under its name."""
+    parts, seen, room = [], set(), SHOW_ALL
+    for name in FILE_NAME.findall(text):
+        if name in seen or len(parts) >= SHOW_FILES:
+            continue
+        seen.add(name)
+        try:
+            path = (cwd / name).resolve()
+            if not path.is_file() or cwd.resolve() not in path.parents or path.stat().st_size > SHOW_EACH:
+                continue
+            content = path.read_bytes()
+        except OSError:
+            continue
+        if b"\x00" in content or len(content) > room:
+            continue
+        room -= len(content)
+        shown = content.decode("utf-8", errors="replace").replace("\r\n", "\n").rstrip()
+        parts.append(f"--- {name}\n{shown}")
+    return "\n".join(parts)
 
 # qwen2.5:3b, 2026-12-02, asked to fix a failing test: it ran the test, read the file, wrote "Let's edit
 # `calc.py` with this correction." and stopped there. Nothing was changed, and that was its answer.
@@ -63,6 +103,42 @@ def announces(content: str) -> bool:
     """True when the last line of a reply says what comes next ("I'll run the test.")."""
     lines = [line for line in (content or "").splitlines() if line.strip()]
     return bool(lines) and bool(ANNOUNCES.search(lines[-1]))
+
+# The AICC gateway, 2026-12-02, in two unattended runs (30 and 17 steps in): one second after a tool
+# result with source code in it, the answer was 35 characters, "基於內容安全政策，您的訊息已被攔截。若您認為
+# 是誤判，請聯繫服務管理員。" (your message was blocked under the content safety policy). It came as an
+# ordinary reply, Talos took it for the model's answer, and the run ended as finished and checked.
+BLOCKED = "blocked by the provider's content filter"
+BLOCK_NOTICE = re.compile(
+    r"內容安全政策|内容安全(?:政策|策略)|訊息已被攔截|消息已被拦截|"
+    r"\b(?:blocked|intercepted|rejected)\b.{0,60}\b(?:content|safety)\b.{0,30}\b(?:policy|policies|filter)\b|"
+    r"\bcontent[ _-]?(?:safety[ _-]?)?(?:policy|filter)\b.{0,60}\b(?:blocked|intercepted)\b", re.I | re.S)
+BLOCKED_TEXT = ("The provider's content filter answered in place of the model, so the run stopped here. "
+                "Its words: \"{notice}\"\n"
+                "The newest part of the request it refused was {last}. Talos has not sent that request "
+                "again. What was done before it is kept in session {session}.")
+
+
+def blocked(reply: dict) -> bool:
+    """True when the provider answered in the model's place: its content filter refused the request."""
+    if reply.get("tool_calls"):
+        return False
+    content = (reply.get("content") or "").strip()
+    return reply.get("finish") == "content_filter" or (len(content) <= 300 and bool(BLOCK_NOTICE.search(content)))
+
+
+def newest_sent(messages) -> str:
+    """Names the last thing the model was sent, for the person who has to find what was refused."""
+    for message in reversed(messages):
+        if message.get("role") == "assistant":
+            continue
+        content = message.get("content")
+        size = len(content) if isinstance(content, str) else len(json.dumps(content, ensure_ascii=False))
+        if message.get("role") == "tool":
+            return f"the result of the {message.get('name') or 'last'} tool ({size:,} characters)"
+        return f"a message of {size:,} characters" + (" from Talos" if message.get("internal") else " from you")
+    return "the first message"
+
 
 REPAIR = ("Your tool call could not be read: it was not valid JSON. Inside a string write a quote "
           'as \\" and a line break as \\n, and close every brace. Send it again exactly in this form:\n'
@@ -358,6 +434,9 @@ class Agent:
             store.update_session(self.session, title=" ".join(text.split())[:60], model=self.model_name)
         content = [{"type": "text", "text": text}] + list(attachments) if attachments else text
         store.add_message(self.session, {"role": "user", "content": content})
+        shown = named_files(text, self.cwd) if self.lean and ASKS_FOR_ACTION.search(text) else ""
+        if shown:
+            store.add_message(self.session, {"role": "user", "internal": True, "content": SHOWN.format(files=shown)})
         plugins.fire("message", self.cwd, session=self.session, text=text)
         budget = self.config.get("budget") or {}
         usage = {"in": 0, "out": 0, "cost": 0.0}
@@ -409,6 +488,14 @@ class Agent:
                 message["tool_calls"] = reply["tool_calls"]
             store.add_message(self.session, message)
             self.emit("assistant", reply["content"])
+            if blocked(reply):
+                # stop, and say so: the same request would be refused again, and each refusal is on record
+                stopped = BLOCKED
+                final = BLOCKED_TEXT.format(
+                    notice=util.clip((reply["content"] or "").strip(), 300) or "(no text)",
+                    last=newest_sent(store.messages(self.session)), session=self.session)
+                self.emit("warning", "The provider's content filter refused the request; the run stops here.")
+                break
             if not reply["tool_calls"]:
                 level = self.proof()["level"]
                 mode = self.config.get("proof", "nudge")
@@ -436,14 +523,14 @@ class Agent:
                         and "write" in self.tool_names and ASKS_FOR_ACTION.search(text)
                         and not self.abort.is_set()):
                     pushes += 1
-                    named = re.search(r"[\w./\\-]+\.\w{1,5}\b", text)
                     store.add_message(self.session, {"role": "user", "internal": True, "content": ACT.format(
-                        name=named.group(0) if named else "file.txt")})
+                        name=target_file(text))})
                     self.emit("warning", "The model showed code without doing the work; asked it to use its tools.")
                     continue
                 # ... or say what they will do next and stop before doing it: ask once for the tool call
+                # (also after a check that failed: "I'll fix it and run the test again." is not the fix)
                 if (self.lean and used_tools and not told and announces(reply["content"])
-                        and ASKS_FOR_ACTION.search(text) and not self.proof()["files"]
+                        and ASKS_FOR_ACTION.search(text) and (not self.proof()["files"] or level == "check failed")
                         and not self.abort.is_set()):
                     told += 1
                     store.add_message(self.session, {"role": "user", "internal": True, "content": GO_ON})

@@ -1,5 +1,42 @@
 # Versions
 
+## 0.2.6 (2 Dec 2026)
+
+A provider that answers in the model's place, and small models that change a file they have not read.
+
+Fixed
+- A run ended as finished when the provider had refused the request. A company gateway answered two
+  unattended runs, 30 and 17 steps in, with a 35-character notice (your message was blocked under the
+  content safety policy) one second after a tool result with source code in it. The notice came as an
+  ordinary reply, so Talos took it for the model's answer. Such a reply (a short text that says so, or
+  the finish reason `content_filter`) now ends the run as **blocked by the provider's content filter**.
+  The answer quotes the notice, names the newest part that was sent (for example "the result of the
+  bash tool (10,385 characters)") and the session that keeps the work. Talos does not send the request
+  again: it would be refused again, and each refusal is on the provider's record.
+- A small model changed a file it had not read. With a small window, the short files a task names
+  (up to 3 files of 1,200 characters, 2,400 in all, inside the working folder) are now shown with the
+  task, so the first edit starts from what is there.
+- `edit` with text copied without its indentation went through and left the file broken: the new text
+  went in with the same missing indentation. The new lines now get the indentation the file has there.
+- `edit` with text that is not in the file answered "Read the file again". A file of up to 1,500
+  characters is now shown in that answer, since a small model guessed again instead of reading.
+- A small model that answers a failed check with "I'll fix it and run the test again." and stops is
+  asked once to do it. 0.2.2 asked only when nothing had been changed yet.
+- The example call in "you showed code but did not call a tool" named the first file in the task. For
+  "test_calc.py fails. Fix calc.py" that was the test, and a model overwrote it. It names the file
+  after the verb.
+
+Measured
+- `talos tune` on the same laptop as 0.2.2 (Core Ultra 7 258V, processor only, other work running),
+  two runs each. gemma3:1b: 2 of 3 both times (0.2.2: the same). qwen2.5:3b: 3 of 3 both times, 141 s
+  and 162 s (0.2.2: 3 of 3 and 2 of 3). qwen3.5:4b: 3 of 3 both times, 319 s and 209 s (0.2.2: the
+  same score, 416 s and 261 s). "Fixes a failing test" on the two smallest models went from 1 of 4 to
+  2 of 4: qwen2.5:3b 2 of 2, gemma3:1b 0 of 2. gemma3:1b now sees the file and names the right one,
+  but the call it writes is not valid JSON. Two runs are few: read this as a direction.
+
+Project
+- 161 tests (0.2.5 had 157).
+
 ## 0.2.5 (2 Dec 2026)
 
 The `Proof:` line names the program that ran, not its folder.

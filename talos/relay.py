@@ -38,6 +38,8 @@ from pathlib import Path
 
 from . import __version__, config as config_module, qr, util
 
+BLOCKED = "blocked by the provider's content filter"     # agent.BLOCKED; the agent is not loaded here
+
 SITE = "https://talos-relay.pages.dev"
 PROTOCOL = 1
 LOCK_PORT = 4748            # held by the one `talos relay` of this computer
@@ -501,7 +503,7 @@ class Relay:
             elif event == "done":
                 done = {"stopped": data.get("stopped") or "", "proof": data.get("proof") or "",
                         "text": util.clip(str(data.get("text") or ""), 2000)
-                        if data.get("stopped") in ("model error", "error") else ""}
+                        if data.get("stopped") in ("model error", "error", BLOCKED) else ""}
         started = getattr(run, "started", None) or (events[0].get("t") if events else 0) or time.time()
         return {"running": not finished, "text": text[-3000:], "notes": notes[-3:], "done": done,
                 "ask": None if finished or not asks else list(asks.values())[-1],

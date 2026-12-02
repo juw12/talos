@@ -3,6 +3,7 @@
 Used by the tests and by `talos demo`, so the whole agent can be shown and checked with no
 model, no key and no network. Each queued step is one model answer:
     {"content": "text"}  or  {"tool_calls": [{"name": "read", "arguments": {...}}]}
+"finish" in a step is the server's reason for ending the answer, e.g. "content_filter".
 A step may also be a function(request_payload) -> step, or {"status": 400} to refuse.
 """
 from __future__ import annotations
@@ -71,6 +72,9 @@ class FakeModel:
                             "arguments": json.dumps(call.get("arguments") or {}),
                         },
                     }]})
+                if step.get("finish"):
+                    data = {"choices": [{"index": 0, "delta": {}, "finish_reason": step["finish"]}]}
+                    self.wfile.write(f"data: {json.dumps(data)}\n\n".encode("utf-8"))
                 usage = {"prompt_tokens": 100, "completion_tokens": 20}
                 self.wfile.write(
                     f"data: {json.dumps({'choices': [], 'usage': usage})}\n\ndata: [DONE]\n\n".encode()
@@ -98,7 +102,7 @@ class FakeModel:
         if calls:
             message["tool_calls"] = calls
         return {
-            "choices": [{"index": 0, "message": message}],
+            "choices": [{"index": 0, "message": message, "finish_reason": step.get("finish") or "stop"}],
             "usage": {"prompt_tokens": 100, "completion_tokens": 20},
         }
 
