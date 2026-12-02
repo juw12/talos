@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from talos import cli, repl, util
+from talos import agent as agent_module, cli, repl, util
 from talos.fake import call, say
 from tests.base import PYTHON, Case
 from tests.test_parity import ROOT
@@ -316,9 +316,28 @@ class CliTest(CliCase):
     def test_demo(self):
         code, output, error = self.talos("demo")
         self.assertEqual((code, error), (0, ""))
-        self.assertIn("Proof: checked", output)
+        program = Path(PYTHON).name[:-4] if PYTHON.lower().endswith(".exe") else Path(PYTHON).name
+        self.assertIn(f"Proof: checked (1 file(s) changed; `{program} area.py` exit 0)", output)
         self.assertIn("area.py exists now: False", output)
         self.assertEqual(list(self.work.iterdir()), [])
+
+    def test_the_proof_line_names_the_program_not_its_folder(self):
+        """Seen in the demo on Windows: the line ended in the middle of the folder of python.exe, without area.py."""
+        shown = util.shown_command
+        windows = '"C:\\Users\\me\\AppData\\Local\\Programs\\Python\\Python313\\python.exe" area.py'
+        self.assertEqual(shown(windows), "python area.py")
+        self.assertEqual(shown("/opt/hostedtoolcache/Python/3.13.1/x64/bin/python area.py"), "python area.py")
+        self.assertEqual(shown('"C:\\Users\\me\\Downloads\\talos.exe" --python area.py'), "talos --python area.py")
+        for same in ("python -m unittest", "./run.sh --fast", "cd project; python test.py", ""):
+            self.assertEqual(shown(same), same)
+        long = shown("python -m unittest " + "tests.test_one " * 9)
+        self.assertEqual((len(long), long[-3:]), (70, "..."))
+        result = agent_module.Result("done", "s1", proof={
+            "level": "checked", "files": ["area.py"], "evidence": [{"command": windows, "exit": 0}]})
+        line = result.proof_line()
+        self.assertEqual(line, "Proof: checked (1 file(s) changed; `python area.py` exit 0)")
+        self.assertIn(line, (ROOT / "README.md").read_text(encoding="utf-8"))     # the README shows this very line
+        self.assertEqual(result.proof["evidence"][0]["command"], windows)          # the record keeps every word
 
     def test_demo_on_a_pc_whose_opencode_setup_turns_build_off(self):
         """The demo is the same on every PC: an OpenCode setup that allows only its own agents does not reach it."""

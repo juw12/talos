@@ -125,6 +125,22 @@ def write_text(path, text: str) -> None:
         handle.write(text)
 
 
+PROGRAM = re.compile(r'\s*(?:"([^"]+)"|(\S+))')
+
+
+def shown_command(command: str, limit: int = 70) -> str:
+    """A command as the Proof line shows it: its program by name, without the folder, and a cut that shows.
+
+    `"C:\\Users\\me\\AppData\\Local\\Programs\\Python\\Python313\\python.exe" area.py` filled the line with a
+    folder and lost `area.py`, the part that says what was checked. The record of the run keeps every word."""
+    found = PROGRAM.match(command)
+    program = found.group(1) or found.group(2) if found else ""
+    if re.match(r"[A-Za-z]:[\\/]|/|\\\\", program):                  # a full path only: `./run.sh` stays as it is
+        name = re.split(r"[\\/]", program.rstrip("\\/"))[-1]
+        command = re.sub(r"\.exe$", "", name, flags=re.I) + command[found.end():]
+    return command if len(command) <= limit else command[:limit - 3] + "..."
+
+
 def clip(text: str, limit: int) -> str:
     """Keep the head and the tail of long output so the model sees both ends."""
     if len(text) <= limit:

@@ -1,5 +1,24 @@
 # Versions
 
+## 0.2.5 (2 Dec 2026)
+
+The `Proof:` line names the program that ran, not its folder.
+
+Fixed
+- The `Proof:` line showed the first 70 characters of each check. With a Python in a long folder that was
+  the folder and nothing else: `"C:\Users\me\AppData\Local\Programs\Python\Python313\python.exe`, cut
+  before `area.py`, the part that says what was checked. The line now shows the program by its name
+  (`python area.py`, in the exe `talos --python area.py`), and a check that is still too long ends in
+  `...`. The record of the run (`talos run --json`, the session) keeps the whole command.
+- So `talos demo` now prints the line the README shows, and a test holds the two together.
+
+Checked
+- `talos.exe` 0.2.4 on the real PC (Windows 10 Pro, empty data folder, an OpenCode config that turns
+  `build` off, no Python on PATH): the demo ends with *Proof: checked*. Details in `docs/checked.md`.
+
+Project
+- 157 tests (0.2.4 had 156).
+
 ## 0.2.4 (2 Dec 2026)
 
 A fault found on a real PC: with an OpenCode setup that turns the `build` agent off, every run ended
