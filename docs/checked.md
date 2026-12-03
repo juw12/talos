@@ -3,7 +3,7 @@
 The short form is in the [README](../README.md#what-was-checked). This page keeps every run with its
 date and its numbers. The number of tests grew with the program: 80 on 21 Nov 2026, 93 on 22 Nov 2026,
 143 in version 0.2.0, 145 in version 0.2.1, 150 in version 0.2.2,
-154 in version 0.2.3, 156 in version 0.2.4, 157 in version 0.2.5, 161 in version 0.2.6, 163 in version 0.2.7. The README's number is held to the real one by `tests/test_readme.py`.
+154 in version 0.2.3, 156 in version 0.2.4, 157 in version 0.2.5, 161 in version 0.2.6, 163 in versions 0.2.7 and 0.2.8. The README's number is held to the real one by `tests/test_readme.py`.
 
 ## What was checked
 
@@ -95,6 +95,18 @@ date and its numbers. The number of tests grew with the program: 80 on 21 Nov 20
   a fresh virtual environment on that PC, then `python -m talos demo`: *Proof: checked*.
 - The picture of the app window in the README and on the site (`docs/app.png`) was taken on 2 Dec 2026
   from version 0.2.6 on Windows 10, after the scripted run of the demo.
+- 3 Dec 2026, `python -m talos acp` over real stdin and stdout, every message it sent checked
+  against the schema of the Agent Client Protocol (version 1, `schema/v1/schema.json` of
+  agentclientprotocol/agent-client-protocol) with the `jsonschema` package; scripted stand-in model,
+  a write that asks first and a command. Version 0.2.7: 3 of 11 messages did not fit (the result of
+  each call and the permission question had no `toolCallId`). Version 0.2.8: 11 of 11 fit.
+- 3 Dec 2026, version 0.2.8 in a real editor: Neovim 0.12.7 (headless) with CodeCompanion.nvim
+  (commit 564ca3f) on Windows 10, Talos set up as in [install.md](install.md#in-an-editor), scripted
+  stand-in model. The editor connected and opened a session, showed *Edit write* and asked for
+  approval; a script pressed Accept (`g2`); `plan.txt` was written, the command was shown as
+  *Execute bash*, and the chat ended with
+  *Proof: checked (1 file(s) changed; `python -c "print(open('plan.txt').read())"` exit 0)*.
+  Version 0.2.7 did the same job in that editor, with both calls shown as *Other*. One run each.
 
 ## What is not checked, and limits
 
@@ -147,6 +159,10 @@ date and its numbers. The number of tests grew with the program: 80 on 21 Nov 20
 - No run with a real key of OpenAI, Anthropic or Google is on this page. The real runs used local
   models, the free services, OpenRouter (the list of models; the prompt was refused that day) and
   one company gateway that speaks OpenAI's protocol.
+- `talos acp` was run in one editor only (Neovim with CodeCompanion.nvim), headless, with the
+  stand-in model and one write, one command and one answer. Zed and the other editors that speak
+  the protocol were not tried. Talos does not send the changes of an edit as a diff, does not
+  load an old session and does not use the editor's own file access or terminal.
 - Missing: OpenCode's terminal themes and its IDE extension; Hermes' voice input and its
   reinforcement-learning tools. Listed in [PARITY.md](../PARITY.md).
 - Version 0.1.0 was made in one long session; 0.2.0 is eleven days of fixes and additions on top ([CHANGELOG](../CHANGELOG.md)). Expect rough edges.

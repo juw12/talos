@@ -161,7 +161,7 @@ Every run, with its date and its numbers: [docs/checked.md](docs/checked.md).
   models, the free services and one company gateway that speaks OpenAI's protocol.
 - Missing: OpenCode's terminal themes and its IDE extension; Hermes' voice input and its
   reinforcement-learning tools. Listed in [PARITY.md](PARITY.md).
-- This is version 0.2.7 of a young project. Expect rough edges.
+- This is version 0.2.8 of a young project. Expect rough edges.
 
 The whole list, with what was measured: [docs/checked.md](docs/checked.md#what-is-not-checked-and-limits).
 
