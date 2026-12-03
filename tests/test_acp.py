@@ -46,17 +46,23 @@ class AcpTest(Case):
         thread = threading.Thread(target=service.serve, daemon=True)
         thread.start()
 
-        pipe.say({"id": 1, "method": "initialize", "params": {"protocolVersion": 1}})
+        pipe.say({"id": 1, "method": "initialize", "params": {"protocolVersion": 99}})
         hello = pipe.wait(lambda item: item.get("id") == 1)
         self.assertEqual(hello["result"]["agentInfo"]["name"], "talos")
-        self.assertEqual(hello["result"]["protocolVersion"], 1)
+        self.assertEqual(hello["result"]["protocolVersion"], 1)       # the version spoken here, not the one asked for
         pipe.say({"id": 2, "method": "session/new", "params": {"cwd": str(self.work), "mcpServers": []}})
         session = pipe.wait(lambda item: item.get("id") == 2)["result"]["sessionId"]
         pipe.say({"id": 3, "method": "session/prompt",
-                  "params": {"sessionId": session, "prompt": [{"type": "text", "text": "write the plan"}]}})
+                  "params": {"sessionId": session, "prompt": [
+                      {"type": "text", "text": "write the plan"},
+                      {"type": "resource_link", "name": "notes.md", "uri": "file:///work/notes.md"}]}})
 
         asked = pipe.wait(lambda item: item.get("method") == "session/request_permission")
         self.assertIn("write", asked["params"]["toolCall"]["title"])
+        call_id = asked["params"]["toolCall"]["toolCallId"]           # the editor is told which call it allows
+        self.assertTrue(call_id)
+        self.assertEqual(asked["params"]["toolCall"]["kind"], "edit")          # and what kind of call it is
+        self.assertEqual(asked["params"]["toolCall"]["rawInput"]["filePath"], "plan.txt")
         self.assertFalse((self.work / "plan.txt").exists())
         pipe.say({"id": asked["id"], "result": {"outcome": {"outcome": "selected", "optionId": "once"}}})
 
@@ -67,6 +73,12 @@ class AcpTest(Case):
         kinds = [update["sessionUpdate"] for update in updates]
         self.assertIn("tool_call", kinds)
         self.assertIn("tool_call_update", kinds)
+        started = next(update for update in updates if update["sessionUpdate"] == "tool_call")
+        finished = next(update for update in updates if update["sessionUpdate"] == "tool_call_update")
+        self.assertEqual((started["toolCallId"], started["kind"], started["status"]), (call_id, "edit", "in_progress"))
+        self.assertEqual((finished["toolCallId"], finished["status"]), (call_id, "completed"))   # one call, one name
+        asked_of_model = json.dumps(model.requests[0]["messages"])
+        self.assertIn("notes.md: file:///work/notes.md", asked_of_model)     # a linked file reaches the model
         text = "".join(update["content"]["text"] for update in updates if update["sessionUpdate"] == "agent_message_chunk")
         self.assertTrue(text.startswith("Wrote the plan."), text)
         self.assertIn("Proof: unverified", text)                      # the editor sees the honest label too

@@ -47,6 +47,51 @@ also needs `-x` and the proxy's address):
 - `python -m talos` is the chat in the terminal. `python -m talos run "your task" --yes` does
   one task and exits.
 
+## In an editor
+
+`python -m talos acp` speaks the [Agent Client Protocol](https://agentclientprotocol.com) on its
+input and output, so an editor that speaks it can show Talos in its chat. The model is the one of
+`~/.talos/talos.json`, or the word after `-m`: `python -m talos -m ollama/qwen2.5:3b acp`.
+
+Tried with Neovim and [CodeCompanion.nvim](https://codecompanion.olimorris.dev) (the run is in
+[checked.md](checked.md)). In its setup:
+
+```lua
+require("codecompanion").setup({
+  adapters = {
+    acp = {
+      talos = function()
+        local helpers = require("codecompanion.adapters.acp.helpers")
+        return {
+          name = "talos",
+          formatted_name = "Talos",
+          type = "acp",
+          roles = { llm = "assistant", user = "user" },
+          commands = { default = { "python", "-m", "talos", "acp" } },
+          defaults = { mcpServers = {}, timeout = 20000 },
+          parameters = {
+            protocolVersion = 1,
+            clientCapabilities = { fs = { readTextFile = true, writeTextFile = true } },
+            clientInfo = { name = "CodeCompanion.nvim", version = "1.0.0" },
+          },
+          handlers = {
+            lifecycle = {
+              setup = function(self) return true end,
+              auth = function(self) return true end,
+            },
+            request = { build_messages = helpers.build_messages },
+          },
+        }
+      end,
+    },
+  },
+  interactions = { chat = { adapter = "talos" } },
+})
+```
+
+In another editor, name `python -m talos acp` as the command of a custom agent. Only Neovim was
+tried.
+
 ## The model
 
 `python -m talos doctor` shows which models and tools it found. With [Ollama](https://ollama.com)

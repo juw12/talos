@@ -1,5 +1,33 @@
 # Versions
 
+## 0.2.8 (3 Dec 2026)
+
+An editor is told which tool call a result and a question belong to.
+
+Fixed
+- `talos acp` gave a tool call a name when it started and then left that name off its result and
+  off the question "may this run?". The Agent Client Protocol requires the name (`toolCallId`) on
+  both. Checked against the protocol's own schema (version 1), 3 of the 11 messages of a small run
+  did not fit. Each call now has one name, for example `acp_1_call_1`, on its start, on its result
+  and on the question. After the fix all 11 fit.
+- The start of a call and the question now say what kind of call it is (read, edit, search,
+  execute, fetch, think or other) and carry its arguments. CodeCompanion.nvim showed every call of
+  Talos as "Other"; it now shows "Edit" and "Execute", and its auto mode can tell an edit from a
+  command.
+- `initialize` answered with whatever protocol version the editor asked for. It now answers 1, the
+  version Talos speaks.
+- A file linked in the prompt (`resource_link`) was dropped. Its name and address now reach the
+  model, and so does text an editor sends along with the prompt (`resource`).
+
+Measured
+- The first run in a real editor: Neovim 0.12.7 with CodeCompanion.nvim on Windows 10, the scripted
+  stand-in model. The editor connected, the write waited for Accept, the file was written and the
+  chat ended with *Proof: checked*. How to set it up and the runs are in
+  [docs/install.md](docs/install.md#in-an-editor) and [docs/checked.md](docs/checked.md).
+
+Project
+- 163 tests (the same number: the test for `talos acp` now checks all of the above).
+
 ## 0.2.7 (2 Dec 2026)
 
 A model that writes its tool call the way a program calls a function.

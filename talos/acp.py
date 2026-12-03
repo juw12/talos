@@ -11,6 +11,28 @@ import threading
 
 from . import __version__, agent as agent_module, config as config_module
 
+PROTOCOL = 1        # the version of the protocol this file speaks
+KINDS = {"read": "read", "list": "read", "write": "edit", "edit": "edit", "patch": "edit",
+         "glob": "search", "grep": "search", "session_search": "search", "websearch": "search",
+         "bash": "execute", "execute_code": "execute", "process": "execute",
+         "webfetch": "fetch", "todowrite": "think", "todoread": "think"}
+
+
+def prompt_text(blocks) -> str:
+    """The words of a prompt: its text blocks, and a link to a file as its name and address."""
+    parts = []
+    for block in blocks or []:
+        if not isinstance(block, dict):
+            continue
+        if block.get("type") == "text":
+            parts.append(block.get("text", ""))
+        elif block.get("type") == "resource_link":
+            parts.append(f"{block.get('name') or 'file'}: {block.get('uri', '')}")
+        elif block.get("type") == "resource":
+            resource = block.get("resource") or {}
+            parts.append(f"{resource.get('uri', '')}\n{resource.get('text', '')}".strip())
+    return "\n".join(parts)
+
 
 class Acp:
     def __init__(self, store, reader=None, writer=None, overrides=None):
@@ -42,27 +64,33 @@ class Acp:
         entry = self.sessions.get(session)
         if not entry:
             return self.send({"id": ident, "error": {"code": -32602, "message": "unknown session"}})
-        text = "\n".join(block.get("text", "") for block in params.get("prompt") or []
-                         if isinstance(block, dict) and block.get("type") == "text")
+        text = prompt_text(params.get("prompt"))
         abort = self.aborts[session] = threading.Event()
+        calls = []          # the calls of this turn; the newest one is the one a result or a question is about
+
+        def newest():
+            return calls[-1] if calls else {"toolCallId": f"{session}_call_0"}
 
         def emit(event, data):
             if event == "text":
                 self.update(session, {"sessionUpdate": "agent_message_chunk",
                                       "content": {"type": "text", "text": data}})
             elif event == "tool":
-                self.update(session, {"sessionUpdate": "tool_call", "toolCallId": f"{data['name']}-{id(data)}",
-                                      "title": data["name"], "status": "in_progress",
-                                      "rawInput": data["arguments"]})
+                entry["calls"] = entry.get("calls", 0) + 1
+                calls.append({"toolCallId": f"{session}_call_{entry['calls']}",
+                              "kind": KINDS.get(data["name"], "other"), "rawInput": data["arguments"]})
+                self.update(session, dict(newest(), sessionUpdate="tool_call", title=data["name"],
+                                          status="in_progress"))
             elif event == "tool_result":
-                self.update(session, {"sessionUpdate": "tool_call_update", "title": data["name"],
+                self.update(session, {"sessionUpdate": "tool_call_update", "toolCallId": newest()["toolCallId"],
                                       "status": "completed",
                                       "content": [{"type": "content", "content": {
                                           "type": "text", "text": data["result"][:4000]}}]})
 
         def asker(tool, target, reason):
             answer = self.request("session/request_permission", {
-                "sessionId": session, "toolCall": {"title": f"{tool}: {target[:200]} ({reason})"},
+                "sessionId": session,
+                "toolCall": dict(newest(), title=f"{tool}: {target[:200]} ({reason})", status="pending"),
                 "options": [{"optionId": "once", "name": "Allow", "kind": "allow_once"},
                             {"optionId": "always", "name": "Always allow", "kind": "allow_always"},
                             {"optionId": "reject", "name": "Reject", "kind": "reject_once"}]})
@@ -95,8 +123,9 @@ class Acp:
             self.waiting[ident][0].set()
         elif method == "initialize":
             self.send({"id": ident, "result": {
-                "protocolVersion": params.get("protocolVersion", 1),
-                "agentCapabilities": {"loadSession": False, "promptCapabilities": {"image": False}},
+                "protocolVersion": PROTOCOL,        # the one version spoken here, whatever the editor asked for
+                "agentCapabilities": {"loadSession": False, "promptCapabilities": {
+                    "image": False, "audio": False, "embeddedContext": True}},
                 "agentInfo": {"name": "talos", "version": __version__}, "authMethods": []}})
         elif method == "session/new":
             config = config_module.load(params.get("cwd") or ".", self.overrides)
