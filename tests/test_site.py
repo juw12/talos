@@ -1,6 +1,7 @@
 """The site (docs/, shown at https://juw12.github.io/talos/) may only say what the program does."""
 import html
 import re
+import struct
 import unittest
 
 from talos import __version__, parity
@@ -39,6 +40,14 @@ class SiteTest(CliCase):
         self.assertNotIn("noindex", self.page.lower())
         for name in re.findall(r'(?:src|href)="([^":#]+\.(?:png|svg))"', self.page):
             self.assertTrue((PAGE.parent / name).is_file(), name)             # every picture the page shows is there
+        shared = self.found(r'<meta property="og:image" content="https://juw12\.github\.io/talos/([^"]+)">')
+        header = (PAGE.parent / shared).read_bytes()[:24]                     # the picture a shared link shows:
+        self.assertEqual(header[:8], b"\x89PNG\r\n\x1a\n", shared)              # a wide card, not the square logo
+        width, height = struct.unpack(">II", header[16:24])
+        self.assertEqual((width, height), (1280, 640), shared)
+        self.assertEqual(self.found(r'<meta property="og:image:width" content="(\d+)">'), str(width))
+        self.assertEqual(self.found(r'<meta property="og:image:height" content="(\d+)">'), str(height))
+        self.assertEqual(self.found(r'<meta name="twitter:card" content="(.*?)">'), "summary_large_image")
 
     def test_the_run_on_the_page_is_what_the_demo_prints(self):
         code, output, error = self.talos("demo")
