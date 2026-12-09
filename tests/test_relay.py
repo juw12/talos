@@ -245,8 +245,12 @@ class RelayTest(Case):
             return real(*args)
 
         self.service.line.take = take
-        self.assertTrue(phone.call("look", wait=40)["ok"], "the next round answers the phone")
+        self.assertTrue(phone.call("look", wait=40)["ok"])     # ends the round that began before the swap
+        deadline = time.time() + 30
+        while not failed and time.time() < deadline:            # the service meets the error in its next round
+            time.sleep(0.05)
         self.assertEqual(failed, [True])
+        self.assertTrue(phone.call("look", wait=40)["ok"], "the round after the error answers the phone")
         self.assertIn("RuntimeError: the chat store is busy", "\n".join(self.notes))
 
     def test_with_yes_it_does_not_ask(self):
