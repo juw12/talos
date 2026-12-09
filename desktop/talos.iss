@@ -18,7 +18,7 @@
 #endif
 
 [Setup]
-AppId={{E81247BA-698B-569E-A6DE-E1E1C366EEFB}
+AppId={{8AB554A8-ED93-595C-85CB-4801F31CE6F6}
 AppName=Talos
 AppVersion={#AppVersion}
 AppVerName=Talos {#AppVersion}
