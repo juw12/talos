@@ -19,10 +19,10 @@ on:
   workflow_dispatch:
     inputs:
       systems:
-        description: Which apps to build (windows = Windows alone, the release keeps its Mac files)
+        description: Which apps to build (windows = Windows alone, mac = the Mac apps alone; the release keeps the files that were not built)
         type: choice
         default: all
-        options: [all, windows]
+        options: [all, windows, mac]
 
 permissions:
   contents: read
@@ -36,9 +36,10 @@ jobs:
     name: Desktop (${{ matrix.name }})
     strategy:
       fail-fast: false
-      # All of them, unless it was started by hand for Windows alone (then the release keeps its Mac files).
+      # All of them, unless it was started by hand for Windows alone or the Mac apps alone (then the release keeps
+      # the files of the other system).
       matrix:
-        include: ${{ fromJSON(inputs.systems == 'windows' && '[{"name":"Windows","os":"windows-latest"}]' || '[{"name":"Windows","os":"windows-latest"},{"name":"macOS Apple silicon","os":"macos-15"},{"name":"macOS Intel","os":"macos-15-intel"}]') }}
+        include: ${{ fromJSON(inputs.systems == 'windows' && '[{"name":"Windows","os":"windows-latest"}]' || inputs.systems == 'mac' && '[{"name":"macOS Apple silicon","os":"macos-15"},{"name":"macOS Intel","os":"macos-15-intel"}]' || '[{"name":"Windows","os":"windows-latest"},{"name":"macOS Apple silicon","os":"macos-15"},{"name":"macOS Intel","os":"macos-15-intel"}]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -107,6 +108,44 @@ jobs:
           if (Test-Path $folder) { throw "Uninstalling left files behind: $((Get-ChildItem $folder -Recurse -File -Name) -join ', ')" }
           foreach ($link in $shortcuts) { if (Test-Path $link) { throw "Uninstalling left a shortcut: $link" } }
           Write-Host 'Installed, ran and uninstalled cleanly'
+      - name: Install where another program already has a Talos shortcut (it must be left alone)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # juw12/projects#176: a PC can already have a Talos shortcut that starts something else.
+          $setup = Resolve-Path 'desktop/dist/Talos-Windows-Setup.exe'
+          $shell = New-Object -ComObject WScript.Shell
+          $folders = [Environment]::GetFolderPath('Programs'), [Environment]::GetFolderPath('Desktop')
+          $theirs = $folders | ForEach-Object { Join-Path $_ 'Talos.lnk' }
+          $ours = $folders | ForEach-Object { Join-Path $_ 'Talos Desktop.lnk' }
+          foreach ($link in $theirs) {
+            $shortcut = $shell.CreateShortcut($link)
+            $shortcut.TargetPath = Join-Path $env:WINDIR 'System32\notepad.exe'
+            $shortcut.Save()
+          }
+          $before = ($theirs | ForEach-Object { (Get-FileHash $_).Hash }) -join ' '
+          $process = Start-Process -FilePath $setup -Wait -PassThru -ArgumentList @(
+            '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/TASKS=desktopicon')
+          if ($process.ExitCode -ne 0) { throw "Setup failed with exit code $($process.ExitCode)" }
+          $app = Join-Path $env:LOCALAPPDATA 'Programs\Talos\Talos.exe'
+          foreach ($link in $ours) {
+            if (-not (Test-Path $link)) { throw "Missing shortcut: $link" }
+            $target = $shell.CreateShortcut($link).TargetPath
+            if ($target -ne $app) { throw "$link starts $target" }
+          }
+          $after = ($theirs | ForEach-Object { (Get-FileHash $_).Hash }) -join ' '
+          if ($after -ne $before) { throw 'Installing changed the other program''s shortcut' }
+          $entry = Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' |
+            Get-ItemProperty | Where-Object DisplayName -eq 'Talos'
+          Start-Process -FilePath $entry.UninstallString.Trim('"') -Wait -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
+          for ($i = 0; $i -lt 60 -and (Test-Path $app); $i++) { Start-Sleep -Seconds 1 }
+          if (Test-Path $app) { throw 'Uninstalling left Talos.exe behind' }
+          foreach ($link in $ours) { if (Test-Path $link) { throw "Uninstalling left a shortcut: $link" } }
+          foreach ($link in $theirs) { if (-not (Test-Path $link)) { throw "Uninstalling removed the other program's shortcut: $link" } }
+          $after = ($theirs | ForEach-Object { (Get-FileHash $_).Hash }) -join ' '
+          if ($after -ne $before) { throw 'Uninstalling changed the other program''s shortcut' }
+          $theirs | Remove-Item
+          Write-Host 'The other program''s shortcuts were left alone; this app used Talos Desktop'
       - name: Check the Mac app and disk image
         if: runner.os == 'macOS'
         run: |

@@ -1,7 +1,8 @@
 ; Talos for Windows - per-user installer (no admin rights). build.py compiles it with:
 ;   iscc /DAppVersion=1.0.0 /DSourceDir=<dist\Talos> /DOutputDir=<dist> /DIconFile=<build\talos.ico> talos.iss
 ; Installs to %LOCALAPPDATA%\Programs\Talos, adds Talos to the Start menu (and optionally the desktop) and lists it
-; in Settings > Apps. The window keeps its data (what you saved in it) in %LOCALAPPDATA%\Talos, which
+; in Settings > Apps. Its shortcuts are called "Talos Desktop" where another program already has a Talos shortcut.
+; The window keeps its data (what you saved in it) in %LOCALAPPDATA%\Talos, which
 ; uninstalling leaves in place so a reinstall finds it again.
 
 #ifndef AppVersion
@@ -52,8 +53,8 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{userprograms}\Talos"; Filename: "{app}\Talos.exe"; Comment: "Talos is a free, open-source AI agent for your computer"
-Name: "{userdesktop}\Talos"; Filename: "{app}\Talos.exe"; Comment: "Talos is a free, open-source AI agent for your computer"; Tasks: desktopicon
+Name: "{userprograms}\{code:LinkName}"; Filename: "{app}\Talos.exe"; Comment: "Talos is a free, open-source AI agent for your computer"
+Name: "{userdesktop}\{code:LinkName}"; Filename: "{app}\Talos.exe"; Comment: "Talos is a free, open-source AI agent for your computer"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\Talos.exe"; Description: "{cm:LaunchProgram,Talos}"; Flags: nowait postinstall skipifsilent
@@ -62,6 +63,43 @@ Filename: "{app}\Talos.exe"; Description: "{cm:LaunchProgram,Talos}"; Flags: now
 Filename: "{app}\Talos.exe"; Parameters: "--stop"; Flags: runhidden waituntilterminated; RunOnceId: "StopTalos"
 
 [Code]
+var
+  ChosenLinkName: String;
+
+function LinkTarget(const Path: String): String;
+var
+  Shell, Link: Variant;
+begin
+  Result := '';
+  try
+    Shell := CreateOleObject('WScript.Shell');
+    Link := Shell.CreateShortcut(Path);
+    Result := Link.TargetPath;
+  except
+  end;
+end;
+
+function TakenByAnotherProgram(const Path: String): Boolean;
+begin
+  { A Talos shortcut that does not start this app belongs to something else on this PC. }
+  Result := FileExists(Path) and (CompareText(LinkTarget(Path), ExpandConstant('{app}\Talos.exe')) <> 0);
+end;
+
+function LinkName(Param: String): String;
+begin
+  { The shortcuts are called Talos. Where another program already has a Talos shortcut in the Start menu or on
+    the desktop (juw12/projects#176), this app's shortcuts are called Talos Desktop and that one is left alone. }
+  if ChosenLinkName = '' then
+  begin
+    if TakenByAnotherProgram(ExpandConstant('{userprograms}\Talos.lnk')) or
+       TakenByAnotherProgram(ExpandConstant('{userdesktop}\Talos.lnk')) then
+      ChosenLinkName := 'Talos Desktop'
+    else
+      ChosenLinkName := 'Talos';
+  end;
+  Result := ChosenLinkName;
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   ResultCode: Integer;
